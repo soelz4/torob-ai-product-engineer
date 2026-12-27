@@ -1,4 +1,5 @@
 import hashlib
+import html
 import re
 import unicodedata
 from datetime import datetime, time
@@ -25,6 +26,29 @@ def text(value, limit=None):
     value = " ".join(Selector(text=f"<div>{value}</div>").xpath("//text()").getall()).strip()
     value = value.replace("\x00", "").translate(str.maketrans("يك", "یک"))
     return value[:limit] if limit else value
+
+
+def description_text(value, limit=30000):
+    """Normalize source HTML (including escaped markup) to readable plain text."""
+    if not isinstance(value, str):
+        return ""
+    # Some structured-data providers return HTML-escaped HTML.
+    for _ in range(2):
+        decoded = html.unescape(value)
+        if decoded == value:
+            break
+        value = decoded
+    value = re.sub(
+        r"<\s*(?:br\b[^>]*|/\s*(?:p|div|li|h[1-6]|section|tr)\s*)>",
+        "\n",
+        value,
+        flags=re.IGNORECASE,
+    )
+    parsed = Selector(text=f"<div>{value}</div>")
+    value = " ".join(parsed.xpath("//text()[not(ancestor::script or ancestor::style)]").getall())
+    value = "\n".join(" ".join(line.split()) for line in value.splitlines() if line.strip())
+    value = value.replace("\x00", "").translate(str.maketrans("يك", "یک"))
+    return value[:limit]
 
 
 def date(value, *, end_of_day=False):
@@ -163,7 +187,7 @@ def normalize_posting(url, data, adapter):
         "title": title,
         "company": company,
         "company_website": safe_url(organization.get("sameAs")),
-        "description": text(data.get("description"), 30000),
+        "description": description_text(data.get("description")),
         "location": city,
         "category": text(data.get("occupationalCategory") or data.get("industry"), 150),
         "employment_type": employment_type,

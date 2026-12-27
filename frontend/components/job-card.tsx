@@ -9,6 +9,7 @@ import {
   Scale,
   Wallet,
 } from "lucide-react";
+import { aiDictionary } from "@/lib/ai-i18n";
 import { careerDictionary, type CareerCopy } from "@/lib/career-i18n";
 import { choice, dictionary, number, relativeDate, salary } from "@/lib/i18n";
 import type { Job, Language } from "@/lib/types";
@@ -95,6 +96,17 @@ export default function JobCard({
           </span>
         </div>
       )}
+      {job.ranking_mode &&
+        job.semantic_score !== undefined &&
+        job.semantic_score > 0.12 && (
+          <p className="ranking-explanation">
+            {aiDictionary[language].relevance} ·{" "}
+            {number(Math.round(job.semantic_score * 100), language)}% ·{" "}
+            {job.ranking_mode === "model"
+              ? aiDictionary[language].model
+              : aiDictionary[language].rankingLocal}
+          </p>
+        )}
       <div className="job-tags">
         {[job.employment_type, job.workplace, job.experience]
           .filter((v) => v !== "unknown")

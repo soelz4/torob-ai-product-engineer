@@ -29,6 +29,9 @@ export type Job = {
   listings: Listing[];
   match_score?: number;
   match_reasons?: string[];
+  semantic_score?: number;
+  ranking_score?: number;
+  ranking_mode?: "local" | "model";
 };
 export type Option = { value: string | number; label: string };
 export type SourceOption = Option & { enabled: boolean; active_jobs: number };
@@ -47,6 +50,7 @@ export type JobPage = {
 };
 export type Filters = {
   q: string;
+  mode: string;
   location: string;
   category: string;
   employment_type: string;
@@ -61,6 +65,7 @@ export type Filters = {
 };
 export const emptyFilters: Filters = {
   q: "",
+  mode: "keyword",
   location: "",
   category: "",
   employment_type: "",

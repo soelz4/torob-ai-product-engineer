@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
+import { flushSync } from "react-dom";
 import {
   ArrowLeft,
   ArrowRight,
@@ -17,6 +18,7 @@ import {
   Radar,
   Scale,
   Search,
+  Sparkles,
   SlidersHorizontal,
   Sun,
   UserRound,
@@ -30,6 +32,8 @@ import JobDetails from "@/components/job-details";
 import Comparison from "@/components/comparison";
 import AuthDialog, { type AuthMode } from "@/components/auth-dialog";
 import { api, getSession } from "@/lib/api";
+import { aiDictionary } from "@/lib/ai-i18n";
+import type { AIStatus, Feature } from "@/lib/ai";
 import { alertDictionary } from "@/lib/alert-i18n";
 import { careerDictionary } from "@/lib/career-i18n";
 import type { AccountSession, Application } from "@/lib/career-types";
@@ -89,6 +93,15 @@ const SaveSearchDialog = dynamic(() =>
   ),
 );
 const AlertInbox = dynamic(() => import("@/components/alert-inbox"));
+const CareerStudio = dynamic(() => import("@/components/career-studio"), {
+  loading: () => (
+    <div className="skeleton career-loading" role="status">
+      <div />
+      <div />
+      <div />
+    </div>
+  ),
+});
 type View =
   | "explore"
   | "saved"
@@ -97,7 +110,8 @@ type View =
   | "compare"
   | "recommended"
   | "applications"
-  | "profile";
+  | "profile"
+  | "studio";
 const views: View[] = [
   "explore",
   "saved",
@@ -107,6 +121,7 @@ const views: View[] = [
   "recommended",
   "applications",
   "profile",
+  "studio",
 ];
 function viewFromURL(): View {
   const value = new URLSearchParams(window.location.search).get("view");
@@ -131,6 +146,8 @@ export default function Home() {
   const [pendingSearch, setPendingSearch] = useState(false);
   const [saveSearchOpen, setSaveSearchOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [aiStatus, setAIStatus] = useState<AIStatus | null>(null);
+  const [modelRanking, setModelRanking] = useState(false);
   const [alertRefresh, setAlertRefresh] = useState(0);
   const [alertApplication, setAlertApplication] = useState<Application | null>(
     null,
@@ -143,6 +160,11 @@ export default function Home() {
   const savedIds = user ? session!.saved_ids : guestSavedIds;
   const [compareIds, setCompareIds] = useState<number[]>([]);
   const [view, setView] = useState<View>("explore");
+  const [studio, setStudio] = useState<{ feature: Feature; jobs: Job[] }>({
+    feature: "match",
+    jobs: [],
+  });
+  const mainRef = useRef<HTMLElement>(null);
   const [draft, setDraft] = useState("");
   const [filters, setFilters] = useState<Filters>(emptyFilters);
   const [page, setPage] = useState(1);
@@ -158,6 +180,7 @@ export default function Home() {
   const t = dictionary[language];
   const c = careerDictionary[language];
   const a = alertDictionary[language];
+  const ai = aiDictionary[language];
   const labels = {
     explore: t.explore,
     saved: t.saved,
@@ -167,6 +190,7 @@ export default function Home() {
     recommended: c.recommended,
     applications: c.applications,
     profile: c.profile,
+    studio: ai.studio,
   };
   const pagedView =
     view === "explore" ||
@@ -178,6 +202,26 @@ export default function Home() {
     document.documentElement.dir = language === "fa" ? "rtl" : "ltr";
     document.documentElement.dataset.theme = theme;
   }, [language, theme]);
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const animation = mainRef.current?.animate(
+      [
+        { opacity: 0.65, transform: "translateY(4px)" },
+        { opacity: 1, transform: "translateY(0)" },
+      ],
+      { duration: 180, easing: "cubic-bezier(.2,.8,.2,1)" },
+    );
+    return () => animation?.cancel();
+  }, [view]);
+  const visualChange = (update: () => void) => {
+    if (
+      document.startViewTransition &&
+      !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      const transition = document.startViewTransition(() => flushSync(update));
+      void transition.finished.catch(() => undefined);
+    } else update();
+  };
   useEffect(() => {
     const controller = new AbortController();
     getSession(controller.signal)
@@ -211,6 +255,14 @@ export default function Home() {
     return () => window.removeEventListener("popstate", goBack);
   }, []);
   useEffect(() => {
+    if (view !== "recommended" || accountId === null) return;
+    const controller = new AbortController();
+    api<AIStatus>("/api/ai/status/", "GET", undefined, controller.signal)
+      .then(setAIStatus)
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [view, accountId]);
+  useEffect(() => {
     const controller = new AbortController();
     getJSON<Facets>("/api/jobs/facets/", controller.signal)
       .then(setFacets)
@@ -220,6 +272,7 @@ export default function Home() {
   useEffect(() => {
     if (
       view === "profile" ||
+      view === "studio" ||
       view === "applications" ||
       view === "searches" ||
       view === "alerts" ||
@@ -239,6 +292,7 @@ export default function Home() {
             page: String(page),
             page_size: "10",
           });
+          if (view === "recommended") params.set("smart", "true");
           if (view === "explore") {
             for (const [key, value] of Object.entries(filters))
               if (value) params.set(key, value);
@@ -249,10 +303,18 @@ export default function Home() {
               : view === "saved"
                 ? "/api/career/saved/"
                 : "/api/career/recommendations/";
-          const result = await getJSON<JobPage>(
-            `${endpoint}?${params}`,
-            controller.signal,
-          );
+          const result =
+            view === "recommended" && modelRanking
+              ? await api<JobPage>(
+                  `${endpoint}?${params}`,
+                  "POST",
+                  { use_provider: true },
+                  controller.signal,
+                )
+              : await getJSON<JobPage>(
+                  `${endpoint}?${params}`,
+                  controller.signal,
+                );
           setData(result);
         } else {
           const batches = [];
@@ -289,7 +351,7 @@ export default function Home() {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [filters, page, refresh, view, selectedIds, accountId]);
+  }, [filters, page, refresh, view, selectedIds, accountId, modelRanking]);
   useEffect(() => {
     if (accountId === null) return;
     const controller = new AbortController();
@@ -376,6 +438,8 @@ export default function Home() {
     setSession(next);
     if (!next.user) {
       setUnreadCount(0);
+      setModelRanking(false);
+      setAIStatus(null);
       setSaveSearchOpen(false);
       setCompareIds([]);
       navigate("explore");
@@ -455,13 +519,29 @@ export default function Home() {
       setCompany(openJob.company);
     }
   };
+  const openStudio = (feature: Feature, jobs: Job[] = []) => {
+    setStudio({ feature, jobs });
+    setOpenJob(null);
+    navigate("studio");
+  };
+  const openJobById = async (id: number) => {
+    try {
+      showJob(await getJSON<Job>(`/api/jobs/${id}/`));
+    } catch {
+      setOpenJob(null);
+      setAccountError(ai.error);
+    }
+  };
   const activeFilters = Object.entries(filters).filter(
-    ([key, value]) => value && key !== "ordering",
+    ([key, value]) =>
+      value && key !== "ordering" && !(key === "mode" && value === "keyword"),
   );
   const jobs = pagedView ? data?.results || [] : selectedData;
   const count = pagedView ? data?.count || 0 : selectedData.length;
   const selectedNav = (key: View) =>
-    view === key || (key === "saved" && view === "searches");
+    view === key ||
+    (key === "saved" && view === "searches") ||
+    (key === "recommended" && view === "studio");
   const savedTabs = (
     <div className="section-tabs" role="group" aria-label={t.saved}>
       <button
@@ -527,7 +607,14 @@ export default function Home() {
               className="language-button"
               aria-label={t.language}
               title={t.language}
-              onClick={() => setLanguage(language === "fa" ? "en" : "fa")}
+              onClick={() =>
+                visualChange(() => {
+                  const next = language === "fa" ? "en" : "fa";
+                  document.documentElement.lang = next;
+                  document.documentElement.dir = next === "fa" ? "rtl" : "ltr";
+                  setLanguage(next);
+                })
+              }
             >
               <Globe size={18} />
               <span className="language-label">{t.language}</span>
@@ -539,7 +626,13 @@ export default function Home() {
               className="icon-button theme-button"
               aria-label={t.theme}
               title={t.theme}
-              onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+              onClick={() =>
+                visualChange(() => {
+                  const next = theme === "dark" ? "light" : "dark";
+                  document.documentElement.dataset.theme = next;
+                  setTheme(next);
+                })
+              }
             >
               {theme === "dark" ? <Sun size={20} /> : <Moon size={20} />}
             </button>
@@ -572,7 +665,7 @@ export default function Home() {
           </div>
         </div>
       </header>
-      <main className="main-container">
+      <main ref={mainRef} className="main-container">
         {accountError && (
           <p className="form-error account-error" role="alert">
             {accountError}
@@ -678,6 +771,13 @@ export default function Home() {
                 <h1>{c.profile}</h1>
                 <p>{c.profileDesc}</p>
               </div>
+              <button
+                className="secondary-button"
+                onClick={() => openStudio("roadmap")}
+              >
+                <Sparkles size={18} />
+                {ai.studioAction}
+              </button>
             </div>
             <ProfilePanel
               key={user.id}
@@ -694,6 +794,29 @@ export default function Home() {
               onSession={acceptSession}
               onSignOut={signOut}
               onRecommendations={() => navigate("recommended")}
+            />
+          </section>
+        ) : view === "studio" && user ? (
+          <section className="career-workspace">
+            <div className="results-heading">
+              <div>
+                <h1>{ai.studio}</h1>
+                <p>{ai.studioDesc}</p>
+              </div>
+              <button
+                className="secondary-button"
+                onClick={() => navigate("recommended")}
+              >
+                <Target size={18} />
+                {c.recommended}
+              </button>
+            </div>
+            <CareerStudio
+              key={`${user.id}-${studio.feature}-${studio.jobs.map((job) => job.id).join("-")}`}
+              language={language}
+              initialFeature={studio.feature}
+              initialJobs={studio.jobs}
+              onOpenJob={openJobById}
             />
           </section>
         ) : view === "applications" && user ? (
@@ -761,7 +884,8 @@ export default function Home() {
             view === "applications" ||
             view === "searches" ||
             view === "alerts" ||
-            view === "profile") &&
+            view === "profile" ||
+            view === "studio") &&
           !user ? (
           <section className="career-workspace">
             {view === "searches" && savedTabs}
@@ -846,14 +970,88 @@ export default function Home() {
                   </button>
                 )}
                 {view === "recommended" && (
-                  <button
-                    className="secondary-button"
-                    onClick={() => navigate("profile")}
-                  >
-                    {c.editProfile}
-                  </button>
+                  <div className="ai-heading-actions">
+                    <button
+                      className="secondary-button"
+                      onClick={() => navigate("profile")}
+                    >
+                      {c.editProfile}
+                    </button>
+                    <button
+                      className="primary-button"
+                      onClick={() => openStudio("roadmap")}
+                    >
+                      <Sparkles size={18} />
+                      {ai.studioAction}
+                    </button>
+                  </div>
                 )}
               </div>
+              {view === "recommended" && (
+                <div className="ai-ranking-note">
+                  <Sparkles size={18} />
+                  <div>
+                    <strong>{ai.ranking}</strong>
+                    <p>{ai.rankingDesc}</p>
+                    {aiStatus?.private_ranking_allowed && (
+                      <label className="ranking-consent">
+                        <input
+                          type="checkbox"
+                          checked={modelRanking}
+                          onChange={(event) => {
+                            setModelRanking(event.target.checked);
+                            setPage(1);
+                          }}
+                        />
+                        {ai.rankingConsent}
+                      </label>
+                    )}
+                  </div>
+                </div>
+              )}
+              {view === "explore" && (
+                <div className="search-mode-panel">
+                  <div className="search-mode-control">
+                    <span>{ai.mode}</span>
+                    <div
+                      className="search-modes"
+                      role="group"
+                      aria-label={ai.mode}
+                    >
+                      {(["keyword", "semantic", "hybrid"] as const).map(
+                        (mode) => (
+                          <button
+                            key={mode}
+                            className={
+                              (filters.mode || "keyword") === mode
+                                ? "active"
+                                : ""
+                            }
+                            aria-pressed={(filters.mode || "keyword") === mode}
+                            onClick={() => {
+                              setFilters((previous) => ({
+                                ...previous,
+                                mode,
+                                ordering:
+                                  mode === "keyword"
+                                    ? previous.ordering
+                                    : "relevance",
+                              }));
+                              setPage(1);
+                            }}
+                          >
+                            {mode !== "keyword" && <Sparkles size={14} />}{" "}
+                            {ai[mode]}
+                          </button>
+                        ),
+                      )}
+                    </div>
+                  </div>
+                  {filters.mode !== "keyword" && filters.mode && (
+                    <p className="muted">{ai.searchHint}</p>
+                  )}
+                </div>
+              )}
               {view === "explore" && (
                 <div className="results-toolbar">
                   <div className="result-count">
@@ -889,25 +1087,30 @@ export default function Home() {
                     <button
                       key={key}
                       onClick={() => {
-                        changeFilter(key as keyof Filters, "");
+                        changeFilter(
+                          key as keyof Filters,
+                          key === "mode" ? "keyword" : "",
+                        );
                         if (key === "q") setDraft("");
                       }}
                     >
                       <span>
                         {choice(key, t)}:{" "}
-                        {key === "company"
-                          ? facets?.companies.find(
-                              (c) => String(c.value) === value,
-                            )?.label
-                          : key === "salary_min" || key === "salary_max"
-                            ? `${number(Number(value) / 1e6, language)} ${t.million}`
-                            : key === "days"
-                              ? choice(`day${value}`, t)
-                              : key === "source"
-                                ? facets?.sources.find(
-                                    (source) => source.value === value,
-                                  )?.label || value
-                                : choice(value, t)}
+                        {key === "mode"
+                          ? ai[value as "keyword" | "hybrid" | "semantic"]
+                          : key === "company"
+                            ? facets?.companies.find(
+                                (c) => String(c.value) === value,
+                              )?.label
+                            : key === "salary_min" || key === "salary_max"
+                              ? `${number(Number(value) / 1e6, language)} ${t.million}`
+                              : key === "days"
+                                ? choice(`day${value}`, t)
+                                : key === "source"
+                                  ? facets?.sources.find(
+                                      (source) => source.value === value,
+                                    )?.label || value
+                                  : choice(value, t)}
                       </span>
                       <X size={14} />
                     </button>
@@ -946,6 +1149,7 @@ export default function Home() {
                   onRemove={toggleCompare}
                   onOpen={showJob}
                   onExplore={() => navigate("explore")}
+                  onAnalyze={() => openStudio("comparison", jobs)}
                 />
               ) : jobs.length === 0 ? (
                 <div className="empty-state">
@@ -1093,6 +1297,8 @@ export default function Home() {
           onSave={() => toggleSave(openJob.id)}
           onCompany={showCompany}
           onTrack={() => trackJob(openJob)}
+          onAnalyze={() => openStudio("match", [openJob])}
+          onOpenJob={openJobById}
           onCompanyJobs={() => {
             reset();
             changeFilter("company", String(openJob.company.id));

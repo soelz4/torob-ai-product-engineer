@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Bell, BellOff, Pencil, Search, Trash2, X } from "lucide-react";
 import { api } from "@/lib/api";
+import { aiDictionary } from "@/lib/ai-i18n";
 import { alertDictionary } from "@/lib/alert-i18n";
 import type { SavedSearch } from "@/lib/career-types";
 import { choice, dictionary, number } from "@/lib/i18n";
@@ -17,10 +18,16 @@ function SearchCriteria({
 }: SearchProps & { filters: Partial<Filters> }) {
   const t = dictionary[language];
   const criteria = Object.entries(filters).filter(
-    ([key, value]) => value && key !== "ordering",
+    ([key, value]) =>
+      value && key !== "ordering" && !(key === "mode" && value === "keyword"),
   );
   function displayValue(key: string, value: string) {
     switch (key) {
+      case "mode":
+        return (
+          aiDictionary[language][value as "keyword" | "hybrid" | "semantic"] ||
+          value
+        );
       case "company":
         return (
           facets?.companies.find((company) => String(company.value) === value)
@@ -47,7 +54,7 @@ function SearchCriteria({
           <span key={key} dir="auto">
             {key === "q"
               ? value
-              : `${choice(key, t)}: ${displayValue(key, value)}`}
+              : `${key === "mode" ? aiDictionary[language].mode : choice(key, t)}: ${displayValue(key, value)}`}
           </span>
         ))
       ) : (

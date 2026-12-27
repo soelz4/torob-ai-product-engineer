@@ -20,7 +20,7 @@ Use a clean, content-first interface with flat surfaces, restrained borders and 
 
 ## Navigation and layout
 
-Desktop uses the existing top navigation, search hero, filter sidebar and paginated job grid. The mobile navigation contains five destinations (explore, recommendations, saved, applications, profile), with comparison available when jobs are selected. Group saved jobs and saved searches under the Saved destination. The header notification bell displays an unread count and opens a dedicated inbox. Reserve bottom safe-area space and keep the comparison action above navigation. Deep-link major views using the `view` query parameter and honor browser back/forward. Use logical CSS properties, `dir=auto` for mixed-language text, and numeric formatting appropriate to the selected locale.
+Desktop uses the existing top navigation, search hero, filter sidebar and paginated job grid. The mobile navigation contains five destinations (explore, recommendations, saved, applications, profile), with comparison available when jobs are selected. Group saved jobs and saved searches under the Saved destination. The header notification bell displays an unread count and opens a dedicated inbox. Reserve bottom safe-area space and keep the comparison action above navigation. Expose the Career Studio through For you, the profile, job details and comparison. Keep all major views inside the persistent shell. Use short 150–200 ms ease-out content transitions and native View Transitions for language/theme changes where supported, respecting reduced-motion preferences. Deep-link major views using the `view` query parameter and honor browser back/forward. Use logical CSS properties, `dir=auto` for mixed-language text, and numeric formatting appropriate to the selected locale.
 
 ## Forms and privacy
 
@@ -37,3 +37,7 @@ Show the career preferences on the profile screen and disclose optional work his
 ## Reference guidance
 
 This project guide adapts the UI/UX Pro Max recommendations for flat, accessible, responsive job-board interfaces and the Apple Design guidelines for accessibility, layout, typography, account management, data entry and right-to-left languages. When the local vendored skills are available, consult `skills/ui-ux-pro-max/SKILL.md` and `skills/apple-design/SKILL.md` before major interface changes. Preserve the Persian typography and established TorobJob identity when a generic design-system search suggests unrelated font or brand choices.
+
+## Intelligence
+
+Label local fallback and model-assisted results, show source evidence alongside insights, and distinguish disclosed salary and skill evidence coverage from estimates and text relevance. The Career Studio groups six actionable tools and uses visible privacy controls, queued/ready/error states, and a private recent-analysis list. Preserve the existing five mobile navigation destinations.

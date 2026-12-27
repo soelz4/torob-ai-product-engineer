@@ -191,12 +191,23 @@ class ApplicationSerializer(serializers.ModelSerializer):
         return attrs
 
 
+class RecommendationRequestSerializer(serializers.Serializer):
+    use_provider = serializers.BooleanField(default=False)
+
+
 class RecommendationSerializer(JobSerializer):
+    ranking_score = serializers.FloatField(read_only=True)
+    ranking_mode = serializers.CharField(read_only=True)
     match_score = serializers.IntegerField(read_only=True)
     match_reasons = serializers.SerializerMethodField()
 
     class Meta(JobSerializer.Meta):
-        fields = JobSerializer.Meta.fields + ("match_score", "match_reasons")
+        fields = JobSerializer.Meta.fields + (
+            "match_score",
+            "match_reasons",
+            "ranking_score",
+            "ranking_mode",
+        )
 
     def get_match_reasons(self, job) -> list[str]:
         return [

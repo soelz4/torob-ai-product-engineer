@@ -11,6 +11,10 @@ from .querysets import active_listing_queryset
 
 
 class JobFilter(django_filters.FilterSet):
+    mode = django_filters.ChoiceFilter(
+        choices=[("keyword", "Keyword"), ("semantic", "Semantic"), ("hybrid", "Hybrid")],
+        method="search_mode",
+    )
     q = django_filters.CharFilter(method="search")
     location = django_filters.CharFilter(field_name="location", lookup_expr="iexact")
     category = django_filters.CharFilter(field_name="category", lookup_expr="iexact")
@@ -38,10 +42,27 @@ class JobFilter(django_filters.FilterSet):
         model = Job
         fields = ("employment_type", "experience", "workplace")
 
+    def search_mode(self, queryset, name, value):
+        return queryset
+
+    def filter_queryset(self, queryset):
+        # Apply facets before selecting nearest vector candidates; sort after search.
+        data = self.form.cleaned_data
+        for name, value in data.items():
+            if name not in ("q", "ordering"):
+                queryset = self.filters[name].filter(queryset, value)
+        queryset = self.filters["q"].filter(queryset, data.get("q"))
+        return self.filters["ordering"].filter(queryset, data.get("ordering"))
+
     def search(self, queryset, name, value):
         value = normalize(value)[:255]
         if not value:
             return queryset
+        mode = self.form.cleaned_data.get("mode")
+        if mode in ("semantic", "hybrid"):
+            from intelligence.search import semantic_search
+
+            return semantic_search(queryset, value, mode, allow_remote=self.request is not None)
         vector = SearchVector("search_text", config="simple")
         query = SearchQuery(value, config="simple", search_type="plain")
         return (

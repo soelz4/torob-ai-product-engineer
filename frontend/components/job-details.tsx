@@ -12,6 +12,7 @@ import { careerDictionary } from "@/lib/career-i18n";
 import { choice, dictionary, salary } from "@/lib/i18n";
 import type { Company, Job, Language } from "@/lib/types";
 import { CompanyMark } from "./job-card";
+import JobInsights from "./job-insights";
 
 export default function JobDetails({
   job,
@@ -23,6 +24,8 @@ export default function JobDetails({
   onCompany,
   onCompanyJobs,
   onTrack,
+  onAnalyze,
+  onOpenJob,
 }: {
   job: Job;
   company: Company | null;
@@ -33,6 +36,8 @@ export default function JobDetails({
   onCompany: () => void;
   onCompanyJobs: () => void;
   onTrack: () => void;
+  onAnalyze: () => void;
+  onOpenJob: (id: number) => void;
 }) {
   const t = dictionary[language];
   const c = careerDictionary[language];
@@ -82,6 +87,12 @@ export default function JobDetails({
           <small>{t.salary}</small>
           <strong>{salary(job, language)}</strong>
         </div>
+        <JobInsights
+          job={job}
+          language={language}
+          onAnalyze={onAnalyze}
+          onOpenJob={onOpenJob}
+        />
         <section>
           <h3>{t.aboutJob}</h3>
           <p className="detail-description" dir="auto">

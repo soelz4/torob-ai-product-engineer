@@ -26,9 +26,31 @@ x-backend: &backend
     DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-noreply@localhost}
     CRAWLER_USER_AGENT: ${CRAWLER_USER_AGENT:-TorobJobBot/0.1 (unofficial recruitment challenge)}
     SEED_DEMO: ${SEED_DEMO:-false}
+    AI_ENABLED: ${AI_ENABLED:-true}
+    AI_PROVIDER: ${AI_PROVIDER:-openai}
+    AI_BASE_URL: ${AI_BASE_URL:-https://api.openai.com/v1}
+    AI_API_KEY: ${AI_API_KEY:-}
+    OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    AI_ALLOW_KEYLESS: ${AI_ALLOW_KEYLESS:-false}
+    AI_ALLOW_PRIVATE_DATA: ${AI_ALLOW_PRIVATE_DATA:-false}
+    AI_CHAT_MODEL: ${AI_CHAT_MODEL:-gpt-4o-mini}
+    AI_CHAT_TOKEN_PARAMETER: ${AI_CHAT_TOKEN_PARAMETER:-max_tokens}
+    AI_EMBEDDING_MODEL: ${AI_EMBEDDING_MODEL:-text-embedding-3-small}
+    AI_EMBEDDING_DIMENSIONS: ${AI_EMBEDDING_DIMENSIONS:-1536}
+    AI_SEND_EMBEDDING_DIMENSIONS: ${AI_SEND_EMBEDDING_DIMENSIONS:-true}
+    AI_RESPONSE_FORMAT: ${AI_RESPONSE_FORMAT:-schema}
+    AI_TIMEOUT_SECONDS: ${AI_TIMEOUT_SECONDS:-15}
+    AI_MAX_OUTPUT_TOKENS: ${AI_MAX_OUTPUT_TOKENS:-1000}
+    AI_DAILY_REQUEST_LIMIT: ${AI_DAILY_REQUEST_LIMIT:-500}
+    AI_INDEX_BATCH_SIZE: ${AI_INDEX_BATCH_SIZE:-40}
+    AI_REMOTE_BATCH_SIZE: ${AI_REMOTE_BATCH_SIZE:-10}
+    AI_INPUT_COST_PER_MILLION: ${AI_INPUT_COST_PER_MILLION:-}
+    AI_OUTPUT_COST_PER_MILLION: ${AI_OUTPUT_COST_PER_MILLION:-}
+    AI_EMBEDDING_COST_PER_MILLION: ${AI_EMBEDDING_COST_PER_MILLION:-}
 services:
   db:
-    image: postgres:18-alpine
+    build: ./docker/postgres
+    image: torobjob-postgres:18-vector
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-torobjob}
       POSTGRES_USER: ${POSTGRES_USER:-torobjob}
@@ -57,6 +79,8 @@ services:
     <<: *backend
     volumes:
       - private_media:/app/private_media
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "${BACKEND_PORT:-8000}:8000"
     depends_on:
@@ -70,6 +94,10 @@ services:
   worker:
     <<: *backend
     command: ["celery", "-A", "config", "worker", "--loglevel=INFO", "--concurrency=2"]
+    volumes:
+      - private_media:/app/private_media:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       migrate:
         condition: service_completed_successfully

@@ -44,6 +44,7 @@ Stop services with `docker compose down`. PostgreSQL data and private résumé f
 - Session authentication, CSRF protection, per-account authorization, password change, optional email recovery, account deletion, and Redis-backed throttling.
 - Configurable Karboom, JobVision, Jobinja and Quera adapters, structured-data extraction, canonical job deduplication, source provenance and collection history.
 - Scheduled collection every six hours and expiration checks hourly. Listings with expired deadlines are excluded from search immediately.
+- AI career studio, semantic and hybrid vector search, source-grounded job insights, reviewed duplicate grouping, comparable salary estimates, résumé matching, skill gaps, optimization, interview preparation, career roadmaps and personalized comparison.
 - Django admin, REST OpenAPI documentation, structured application logs, health checks and automated backend tests.
 
 ## Roadmap
@@ -57,9 +58,9 @@ Stop services with `docker compose down`. PostgreSQL data and private résumé f
 | 5 — Career workspace | Accounts, private profiles and résumés, saved jobs, explainable recommendations and application/offer tracking | Implemented |
 | 6 — Alerts | Saved searches, in-app notifications, application and offer reminders | Implemented |
 | 7 — Operations | Email alerts and verification, monitoring, backups, ingestion quality and production deployment | Planned |
-| 8 — AI | Future optional enhancements to search and job matching after the core platform matures | Deferred |
+| 8 — Intelligence | Semantic/hybrid search, job indexing/extraction, matching, skill gaps, comparison, salary estimates, résumé optimization, interview preparation and career roadmap | Implemented with local fallback and optional provider |
 
-No AI features are included in this release.
+The intelligence tools work with the local fallback without an API key. See the [intelligence roadmap and configuration](docs/ai-roadmap.md) for all twelve features, the provider settings, evidence/privacy behavior and monitoring.
 
 ## Personal career workspace
 
@@ -120,6 +121,7 @@ Frontend design decisions are documented in the [TorobJob design system](fronten
 │   │   ├── management/commands/  Source setup and manual collection
 │   │   └── migrations/          Versioned schema
 │   ├── career/                  Accounts, profiles, résumés, bookmarks, recommendations and applications
+│   ├── intelligence/            Provider client, vector indexes, evidence-based analyses and tasks
 │   ├── pyproject.toml
 │   ├── uv.lock
 │   └── Dockerfile
@@ -129,7 +131,9 @@ Frontend design decisions are documented in the [TorobJob design system](fronten
 │   ├── lib/                     Types, translations, persistent preferences
 │   ├── package-lock.json
 │   └── Dockerfile
+├── docker/postgres/             PostgreSQL 18 Alpine with pgvector
 ├── docs/architecture.md
+├── docs/ai-roadmap.md
 ├── compose.yaml
 └── .env.example
 ```
@@ -153,9 +157,15 @@ Save the current search from Explore. Each account can store up to 20 named sear
 
 The saved-search API is available at `/api/career/searches/` (CRUD). `/api/career/alerts/` lists account notifications, `?read_at__isnull=true` filters unread items, and `GET /api/career/alerts/unread-count/` returns their count. `POST /api/career/alerts/{id}/read/` and `POST /api/career/alerts/read-all/` mark notifications as read.
 
+## AI provider setup
+
+`OPENAI_API_KEY=` is intentionally empty in `.env.example`. The default local tools require no network model. To enable OpenAI or another compatible service, edit the ignored `.env` file and configure the provider and embedding/chat models. For local services use the reachable `/v1` endpoint. Recreate services with `docker compose up -d`; the worker will enrich the catalog incrementally. Private model sharing is disabled by default and requires server configuration and user consent.
+
+See [AI configuration, APIs and architecture](docs/ai-roadmap.md) for complete instructions, pgvector deployment, cost monitoring and limitations.
+
 ## Local development
 
-Backend requires Python 3.12 and [uv](https://docs.astral.sh/uv/). uv creates and uses `backend/.venv`, and Docker uses the same locked dependency set. To work with a local PostgreSQL/Redis instance, set `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `REDIS_URL` as needed.
+Backend requires Python 3.12 and [uv](https://docs.astral.sh/uv/). uv creates and uses `backend/.venv`, and Docker uses the same locked dependency set. To work with a local PostgreSQL instance that has the pgvector extension installed and a Redis instance, set `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `REDIS_URL` as needed.
 
 ```bash
 cd backend

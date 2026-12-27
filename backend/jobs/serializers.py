@@ -21,6 +21,7 @@ class CompanySerializer(serializers.ModelSerializer):
 
 
 class JobSerializer(serializers.ModelSerializer):
+    semantic_score = serializers.FloatField(read_only=True)
     company = CompanySerializer(read_only=True)
     listings = ListingSerializer(many=True, source="active_listings", read_only=True)
 
@@ -40,4 +41,5 @@ class JobSerializer(serializers.ModelSerializer):
             "salary_max",
             "published_at",
             "listings",
+            "semantic_score",
         )

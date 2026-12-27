@@ -41,6 +41,8 @@ def upsert_listing(source, posting):
     values["company"] = company
     job, _ = Job.objects.get_or_create(fingerprint=key, defaults=values)
     job = Job.objects.select_for_update().get(pk=job.pk)
+    before = {field: getattr(job, field) for field in values}
+    before["search_text"] = job.search_text
     # Keep known data when another source omits an attribute, and prefer the newest publication date.
     for field, value in values.items():
         if field == "published_at":
@@ -53,7 +55,9 @@ def upsert_listing(source, posting):
     job.search_text = normalize(
         f"{job.title} {company.name} {job.location} {job.category} {job.description}"
     )
-    job.save()
+    changed = [field for field, value in before.items() if getattr(job, field) != value]
+    if changed:
+        job.save(update_fields=[*changed, "updated_at"])
     now = timezone.now()
     deadline = posting.get("valid_through")
     listing, _ = Listing.objects.update_or_create(

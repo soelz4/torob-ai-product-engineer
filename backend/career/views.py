@@ -1,8 +1,9 @@
 from pathlib import Path
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import transaction
-from django.db.models import Count
+from django.db.models import Count, F
 from django.http import FileResponse
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
@@ -14,8 +15,11 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 
+from intelligence.models import JobIndex
+from intelligence.provider import ProviderUnavailable, embed, model_key
+from intelligence.text import redact
 from jobs.models import Job
-from jobs.querysets import with_job_details
+from jobs.querysets import active_jobs, with_job_details
 from jobs.serializers import JobSerializer
 
 from .models import Application, Profile, Resume, SavedJob
@@ -23,6 +27,7 @@ from .recommendations import recommended_jobs
 from .serializers import (
     ApplicationSerializer,
     ProfileSerializer,
+    RecommendationRequestSerializer,
     RecommendationSerializer,
     ResumeSerializer,
     ResumeUploadSerializer,
@@ -190,7 +195,47 @@ class RecommendationView(PrivateResponseMixin, generics.ListAPIView):
         profile = Profile.objects.filter(user=self.request.user).first() or Profile(
             user=self.request.user
         )
-        return recommended_jobs(profile)
+        key = model_key("embedding")
+        vector = None
+        if getattr(self, "use_provider", False) and settings.AI_ALLOW_PRIVATE_DATA and key:
+            text = redact(
+                " ".join([profile.target_role or profile.headline, *profile.skills]),
+                (profile.full_name, self.request.user.first_name, self.request.user.last_name),
+            ).strip()
+            if (
+                text
+                and JobIndex.objects.filter(
+                    job__in=active_jobs(),
+                    model_key=key,
+                    source_updated_at=F("job__updated_at"),
+                    model_vector__isnull=False,
+                ).exists()
+            ):
+                try:
+                    vector = embed(text, feature="personalized_ranking", timeout=4)
+                except ProviderUnavailable:
+                    pass
+        return recommended_jobs(
+            profile,
+            smart=self.request.method == "POST" or self.request.query_params.get("smart") == "true",
+            model_vector=vector,
+            embedding_key=key,
+        )
+
+    def get_throttles(self):
+        if self.request.method == "POST":
+            self.throttle_scope = "ai_analysis"
+            return [ScopedRateThrottle()]
+        return super().get_throttles()
+
+    @extend_schema(
+        request=RecommendationRequestSerializer, responses=RecommendationSerializer(many=True)
+    )
+    def post(self, request, *args, **kwargs):
+        serializer = RecommendationRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        self.use_provider = serializer.validated_data["use_provider"]
+        return self.list(request, *args, **kwargs)
 
 
 class ApplicationViewSet(PrivateResponseMixin, viewsets.ModelViewSet):

@@ -10,7 +10,7 @@ from scrapy.http import HtmlResponse, XmlResponse
 from collector.adapters import ADAPTERS
 from collector.runner import run
 from jobs.models import CrawlRun, Job, Listing, Source
-from jobs.normalization import normalize, normalize_posting
+from jobs.normalization import description_text, normalize, normalize_posting
 from jobs.services import upsert_listing
 from jobs.tasks import collect_source, expire_jobs
 
@@ -39,6 +39,12 @@ class AggregationTests(TestCase):
     def setUp(self):
         self.vision = Source.objects.create(slug="jobvision", name="JobVision", adapter="jobvision")
         self.inja = Source.objects.create(slug="jobinja", name="Jobinja", adapter="jobinja")
+
+    def test_escaped_description_markup_is_cleaned(self):
+        value = description_text(
+            "&lt;h2&gt;مهارت‌ها&lt;/h2&gt;&lt;p&gt;Python &amp;amp; Django&lt;/p&gt;"
+        )
+        self.assertEqual(value, "مهارت‌ها\nPython & Django")
 
     def test_ingestion_is_idempotent_and_deduplicates_between_sources(self):
         first = upsert_listing(self.vision, posting())

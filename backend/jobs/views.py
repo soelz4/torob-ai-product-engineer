@@ -5,6 +5,10 @@ from drf_spectacular.utils import extend_schema
 from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
+
+from intelligence.models import DuplicateCandidate
+from intelligence.search import group_confirmed_duplicates
 
 from .filters import JobFilter
 from .models import Company, Job, Source
@@ -19,6 +23,24 @@ class JobViewSet(viewsets.ReadOnlyModelViewSet):
 
     def get_queryset(self):
         return with_job_details(active_jobs())
+
+    def get_throttles(self):
+        if self.request.query_params.get("mode") in ("semantic", "hybrid"):
+            self.throttle_scope = "ai_search"
+            return [ScopedRateThrottle()]
+        return super().get_throttles()
+
+    def filter_queryset(self, queryset):
+        queryset = super().filter_queryset(queryset)
+        if (
+            self.action == "list"
+            and not self.request.query_params.get("ids")
+            and DuplicateCandidate.objects.filter(
+                status=DuplicateCandidate.Status.CONFIRMED
+            ).exists()
+        ):
+            return group_confirmed_duplicates(queryset)
+        return queryset
 
     @extend_schema(responses={200: {"type": "object", "additionalProperties": True}})
     @action(detail=False, methods=["get"], filter_backends=[], pagination_class=None)

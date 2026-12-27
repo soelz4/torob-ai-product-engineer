@@ -1,4 +1,5 @@
 import os
+from decimal import Decimal
 from pathlib import Path
 
 from celery.schedules import crontab
@@ -24,6 +25,7 @@ INSTALLED_APPS = [
     "drf_spectacular",
     "jobs",
     "career",
+    "intelligence",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
@@ -126,6 +128,9 @@ REST_FRAMEWORK = {
         "account": "120/min",
         "account_identity": "10/min",
         "resumes": "30/hour",
+        "ai_search": "30/min",
+        "ai_read": "120/min",
+        "ai_analysis": "10/min",
     },
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "DEFAULT_FILTER_BACKENDS": ["django_filters.rest_framework.DjangoFilterBackend"],
@@ -154,6 +159,14 @@ CELERY_BEAT_SCHEDULE = {
         "task": "career.tasks.schedule_alerts",
         "schedule": crontab(minute="*/15"),
     },
+    "index-jobs-every-five-minutes": {
+        "task": "intelligence.tasks.refresh_catalog",
+        "schedule": crontab(minute="*/5"),
+    },
+    "clean-ai-runs-hourly": {
+        "task": "intelligence.tasks.clean_runs",
+        "schedule": crontab(minute=35),
+    },
     "expire-jobs-hourly": {"task": "jobs.tasks.expire_jobs", "schedule": crontab(minute=15)},
 }
 CRAWLER_USER_AGENT = os.getenv(
@@ -172,3 +185,38 @@ LOGGING = {
     "root": {"handlers": ["console"], "level": os.getenv("LOG_LEVEL", "INFO")},
     "loggers": {"django": {"handlers": ["console"], "level": "INFO", "propagate": False}},
 }
+
+
+# All provider settings are server-side. An empty key keeps network AI disabled.
+AI_ENABLED = os.getenv("AI_ENABLED", "true").lower() == "true"
+AI_PROVIDER = os.getenv("AI_PROVIDER", "openai")
+AI_BASE_URL = os.getenv("AI_BASE_URL", "https://api.openai.com/v1")
+AI_API_KEY = os.getenv("AI_API_KEY") or os.getenv("OPENAI_API_KEY", "")
+AI_ALLOW_KEYLESS = os.getenv("AI_ALLOW_KEYLESS", "false").lower() == "true"
+AI_ALLOW_PRIVATE_DATA = os.getenv("AI_ALLOW_PRIVATE_DATA", "false").lower() == "true"
+AI_CHAT_MODEL = os.getenv("AI_CHAT_MODEL", "gpt-4o-mini")
+AI_CHAT_TOKEN_PARAMETER = os.getenv("AI_CHAT_TOKEN_PARAMETER", "max_tokens")
+AI_EMBEDDING_MODEL = os.getenv("AI_EMBEDDING_MODEL", "text-embedding-3-small")
+AI_EMBEDDING_DIMENSIONS = int(os.getenv("AI_EMBEDDING_DIMENSIONS", "1536"))
+AI_SEND_EMBEDDING_DIMENSIONS = os.getenv("AI_SEND_EMBEDDING_DIMENSIONS", "true").lower() == "true"
+AI_RESPONSE_FORMAT = os.getenv("AI_RESPONSE_FORMAT", "schema")
+AI_TIMEOUT_SECONDS = int(os.getenv("AI_TIMEOUT_SECONDS", "15"))
+AI_MAX_OUTPUT_TOKENS = int(os.getenv("AI_MAX_OUTPUT_TOKENS", "1000"))
+AI_DAILY_REQUEST_LIMIT = int(os.getenv("AI_DAILY_REQUEST_LIMIT", "500"))
+AI_INDEX_BATCH_SIZE = int(os.getenv("AI_INDEX_BATCH_SIZE", "40"))
+AI_REMOTE_BATCH_SIZE = int(os.getenv("AI_REMOTE_BATCH_SIZE", "10"))
+AI_INPUT_COST_PER_MILLION = (
+    Decimal(os.environ["AI_INPUT_COST_PER_MILLION"])
+    if os.getenv("AI_INPUT_COST_PER_MILLION")
+    else None
+)
+AI_OUTPUT_COST_PER_MILLION = (
+    Decimal(os.environ["AI_OUTPUT_COST_PER_MILLION"])
+    if os.getenv("AI_OUTPUT_COST_PER_MILLION")
+    else None
+)
+AI_EMBEDDING_COST_PER_MILLION = (
+    Decimal(os.environ["AI_EMBEDDING_COST_PER_MILLION"])
+    if os.getenv("AI_EMBEDDING_COST_PER_MILLION")
+    else None
+)
