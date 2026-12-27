@@ -9,7 +9,8 @@ import {
   Scale,
   Wallet,
 } from "lucide-react";
-import { choice, dictionary, relativeDate, salary } from "@/lib/i18n";
+import { careerDictionary, type CareerCopy } from "@/lib/career-i18n";
+import { choice, dictionary, number, relativeDate, salary } from "@/lib/i18n";
 import type { Job, Language } from "@/lib/types";
 
 export function CompanyMark({ name }: { name: string }) {
@@ -42,6 +43,7 @@ export default function JobCard({
   onOpen: () => void;
 }) {
   const t = dictionary[language];
+  const c = careerDictionary[language];
   return (
     <article className="job-card">
       <div className="job-top">
@@ -81,6 +83,18 @@ export default function JobCard({
       <p className="job-description" dir="auto">
         {job.description || t.noDescription}
       </p>
+      {job.match_score !== undefined && (
+        <div className="match-summary">
+          <strong>
+            {number(job.match_score, language)}% {c.match}
+          </strong>
+          <span>
+            {job.match_reasons
+              ?.map((reason) => c[reason as keyof CareerCopy] || reason)
+              .join(" · ")}
+          </span>
+        </div>
+      )}
       <div className="job-tags">
         {[job.employment_type, job.workplace, job.experience]
           .filter((v) => v !== "unknown")
@@ -95,6 +109,9 @@ export default function JobCard({
       </div>
       <div className="job-bottom">
         <div className="job-sources">
+          {job.listings.length === 0 && (
+            <span className="source-badge">{c.expiredListing}</span>
+          )}
           {job.listings.map((listing, index) => (
             <span
               key={`${listing.source}-${index}`}

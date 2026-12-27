@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import {
   ArrowLeft,
   ArrowRight,
@@ -16,12 +17,19 @@ import {
   Search,
   SlidersHorizontal,
   Sun,
+  UserRound,
+  Target,
+  ClipboardList,
   X,
 } from "lucide-react";
 import JobCard from "@/components/job-card";
 import FilterPanel from "@/components/filters";
 import JobDetails from "@/components/job-details";
 import Comparison from "@/components/comparison";
+import AuthDialog, { type AuthMode } from "@/components/auth-dialog";
+import { api, getSession } from "@/lib/api";
+import { careerDictionary } from "@/lib/career-i18n";
+import type { AccountSession } from "@/lib/career-types";
 import { choice, dictionary, number } from "@/lib/i18n";
 import { useStoredValue } from "@/lib/storage";
 import {
@@ -50,6 +58,46 @@ function parseIds(raw: string): number[] {
   }
 }
 const NO_IDS: number[] = [];
+const ProfilePanel = dynamic(() => import("@/components/profile-panel"), {
+  loading: () => (
+    <div className="skeleton career-loading" aria-busy="true">
+      <div />
+      <div />
+      <div />
+    </div>
+  ),
+});
+const ApplicationTracker = dynamic(
+  () => import("@/components/application-tracker"),
+  {
+    loading: () => (
+      <div className="skeleton career-loading" aria-busy="true">
+        <div />
+        <div />
+        <div />
+      </div>
+    ),
+  },
+);
+type View =
+  | "explore"
+  | "saved"
+  | "compare"
+  | "recommended"
+  | "applications"
+  | "profile";
+const views: View[] = [
+  "explore",
+  "saved",
+  "compare",
+  "recommended",
+  "applications",
+  "profile",
+];
+function viewFromURL(): View {
+  const value = new URLSearchParams(window.location.search).get("view");
+  return views.includes(value as View) ? (value as View) : "explore";
+}
 
 export default function Home() {
   const [storedLanguage, setLanguage] = useStoredValue(
@@ -59,9 +107,21 @@ export default function Home() {
   const language: Language = storedLanguage === "en" ? "en" : "fa";
   const [theme, setTheme] = useStoredValue("torobjob-theme", "light");
   const [savedRaw, setSavedRaw] = useStoredValue("torobjob-saved", "[]");
-  const savedIds = useMemo(() => parseIds(savedRaw), [savedRaw]);
+  const guestSavedIds = useMemo(() => parseIds(savedRaw), [savedRaw]);
+  const [session, setSession] = useState<AccountSession | null>(null);
+  const [authMode, setAuthMode] = useState<AuthMode | null>(null);
+  const [resetCredentials, setResetCredentials] = useState<{
+    uid: string;
+    token: string;
+  }>();
+  const [pendingJob, setPendingJob] = useState<number | null>(null);
+  const [accountError, setAccountError] = useState("");
+  const pendingSaves = useRef(new Set<number>());
+  const user = session?.user ?? null;
+  const accountId = user?.id ?? null;
+  const savedIds = user ? session!.saved_ids : guestSavedIds;
   const [compareIds, setCompareIds] = useState<number[]>([]);
-  const [view, setView] = useState<"explore" | "saved" | "compare">("explore");
+  const [view, setView] = useState<View>("explore");
   const [draft, setDraft] = useState("");
   const [filters, setFilters] = useState<Filters>(emptyFilters);
   const [page, setPage] = useState(1);
@@ -75,6 +135,18 @@ export default function Home() {
   const [openJob, setOpenJob] = useState<Job | null>(null);
   const [company, setCompany] = useState<Company | null>(null);
   const t = dictionary[language];
+  const c = careerDictionary[language];
+  const labels = {
+    explore: t.explore,
+    saved: t.saved,
+    compare: t.compare,
+    recommended: c.recommended,
+    applications: c.applications,
+    profile: c.profile,
+  };
+  const pagedView =
+    view === "explore" ||
+    (accountId !== null && (view === "saved" || view === "recommended"));
   const selectedIds =
     view === "saved" ? savedIds : view === "compare" ? compareIds : NO_IDS;
   useEffect(() => {
@@ -84,26 +156,74 @@ export default function Home() {
   }, [language, theme]);
   useEffect(() => {
     const controller = new AbortController();
+    getSession(controller.signal)
+      .then((result) => {
+        setSession(result);
+        setView(viewFromURL());
+        const params = new URLSearchParams(window.location.search);
+        const uid = params.get("reset_uid");
+        const token = params.get("reset_token");
+        if (uid && token) {
+          setResetCredentials({ uid, token });
+          setAuthMode("reset");
+        }
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) setAccountError(error.message);
+      });
+    return () => controller.abort();
+  }, []);
+  useEffect(() => {
+    const goBack = () => {
+      setView(viewFromURL());
+      setPage(1);
+      setOpenJob(null);
+      setFilterOpen(false);
+      setLoading(true);
+      setFailed(false);
+    };
+    window.addEventListener("popstate", goBack);
+    return () => window.removeEventListener("popstate", goBack);
+  }, []);
+  useEffect(() => {
+    const controller = new AbortController();
     getJSON<Facets>("/api/jobs/facets/", controller.signal)
       .then(setFacets)
       .catch(() => undefined);
     return () => controller.abort();
   }, [refresh]);
   useEffect(() => {
+    if (
+      view === "profile" ||
+      view === "applications" ||
+      (view === "recommended" && accountId === null)
+    )
+      return;
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       setLoading(true);
       setFailed(false);
       try {
-        if (view === "explore") {
+        if (
+          view === "explore" ||
+          ((view === "saved" || view === "recommended") && accountId !== null)
+        ) {
           const params = new URLSearchParams({
             page: String(page),
             page_size: "10",
           });
-          for (const [key, value] of Object.entries(filters))
-            if (value) params.set(key, value);
+          if (view === "explore") {
+            for (const [key, value] of Object.entries(filters))
+              if (value) params.set(key, value);
+          }
+          const endpoint =
+            view === "explore"
+              ? "/api/jobs/"
+              : view === "saved"
+                ? "/api/career/saved/"
+                : "/api/career/recommendations/";
           const result = await getJSON<JobPage>(
-            `/api/jobs/?${params}`,
+            `${endpoint}?${params}`,
             controller.signal,
           );
           setData(result);
@@ -142,7 +262,23 @@ export default function Home() {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [filters, page, refresh, view, selectedIds]);
+  }, [filters, page, refresh, view, selectedIds, accountId]);
+  const navigate = (next: View) => {
+    if (next === view && page === 1) setRefresh((n) => n + 1);
+    if (next !== view) {
+      const url = new URL(window.location.href);
+      if (next === "explore") url.searchParams.delete("view");
+      else url.searchParams.set("view", next);
+      window.history.pushState(null, "", url);
+      window.scrollTo(0, 0);
+    }
+    setPage(1);
+    setView(next);
+    setLoading(true);
+    setFailed(false);
+    setAccountError("");
+    setFilterOpen(false);
+  };
   const changeFilter = (key: keyof Filters, value: string) => {
     setFilters((previous) => ({ ...previous, [key]: value }));
     setPage(1);
@@ -152,14 +288,93 @@ export default function Home() {
     setDraft("");
     setPage(1);
   };
-  const toggleSave = (id: number) =>
-    setSavedRaw(
-      JSON.stringify(
-        savedIds.includes(id)
-          ? savedIds.filter((value) => value !== id)
-          : [...savedIds, id],
-      ),
-    );
+  const toggleSave = async (id: number) => {
+    const exists = savedIds.includes(id);
+    if (!user) {
+      setSavedRaw(
+        JSON.stringify(
+          exists ? savedIds.filter((value) => value !== id) : [...savedIds, id],
+        ),
+      );
+      return;
+    }
+    if (pendingSaves.current.has(id)) return;
+    pendingSaves.current.add(id);
+    try {
+      await api(`/api/career/saved/${id}/`, exists ? "DELETE" : "PUT");
+      setSession((current) =>
+        current?.user?.id === user.id
+          ? {
+              ...current,
+              saved_ids: exists
+                ? current.saved_ids.filter((value) => value !== id)
+                : [...new Set([...current.saved_ids, id])],
+            }
+          : current,
+      );
+      if (view === "saved") setPage(1);
+    } catch (error) {
+      setAccountError(error instanceof Error ? error.message : c.error);
+    } finally {
+      pendingSaves.current.delete(id);
+    }
+  };
+  const acceptSession = (next: AccountSession) => {
+    setSession(next);
+    if (!next.user) {
+      setCompareIds([]);
+      navigate("explore");
+    }
+  };
+  const authenticateUser = async (next: AccountSession) => {
+    let updated = next;
+    if (next.user && guestSavedIds.length) {
+      try {
+        const result = await api<{ saved_ids: number[] }>(
+          "/api/career/saved/import/",
+          "POST",
+          { ids: guestSavedIds },
+        );
+        updated = { ...next, saved_ids: result.saved_ids };
+        setSavedRaw("[]");
+      } catch (error) {
+        setAccountError(error instanceof Error ? error.message : c.error);
+      }
+    }
+    setSession(updated);
+    if (pendingJob !== null) {
+      try {
+        await api("/api/career/applications/", "POST", { job_id: pendingJob });
+        navigate("applications");
+      } catch (error) {
+        setAccountError(error instanceof Error ? error.message : c.error);
+      }
+      setPendingJob(null);
+    } else if (view === "explore") navigate("profile");
+  };
+  const signOut = async () => {
+    try {
+      acceptSession(await api<AccountSession>("/api/account/logout/", "POST"));
+    } catch (error) {
+      setAccountError(error instanceof Error ? error.message : c.error);
+    }
+  };
+  const trackJob = async (job: Job) => {
+    if (!user) {
+      setPendingJob(job.id);
+      setOpenJob(null);
+      setAuthMode("login");
+      return;
+    }
+    try {
+      await api("/api/career/applications/", "POST", { job_id: job.id });
+      setOpenJob(null);
+      navigate("applications");
+    } catch (error) {
+      setOpenJob(null);
+      setAccountError(error instanceof Error ? error.message : c.error);
+    }
+  };
   const toggleCompare = (id: number) =>
     setCompareIds((previous) =>
       previous.includes(id)
@@ -186,16 +401,17 @@ export default function Home() {
   const activeFilters = Object.entries(filters).filter(
     ([key, value]) => value && key !== "ordering",
   );
-  const jobs = view === "explore" ? data?.results || [] : selectedData;
-  const count = view === "explore" ? data?.count || 0 : selectedData.length;
+  const jobs = pagedView ? data?.results || [] : selectedData;
+  const count = pagedView ? data?.count || 0 : selectedData.length;
   const nav = (key: typeof view, Icon: typeof Search, badge?: number) => (
     <button
       className={`nav-link ${view === key ? "active" : ""}`}
-      onClick={() => setView(key)}
+      onClick={() => navigate(key)}
       aria-current={view === key ? "page" : undefined}
+      aria-label={labels[key]}
     >
       <Icon size={18} />
-      <span>{t[key]}</span>
+      <span>{labels[key]}</span>
       {!!badge && <span className="nav-count">{number(badge, language)}</span>}
     </button>
   );
@@ -206,7 +422,7 @@ export default function Home() {
           <button
             className="brand"
             onClick={() => {
-              setView("explore");
+              navigate("explore");
               reset();
             }}
             aria-label="TorobJob"
@@ -219,9 +435,14 @@ export default function Home() {
               <small>{language === "fa" ? "TorobJob" : "ترب‌جاب"}</small>
             </span>
           </button>
-          <nav aria-label={t.explore}>
+          <nav
+            className="desktop-nav"
+            aria-label={language === "fa" ? "ناوبری اصلی" : "Main navigation"}
+          >
             {nav("explore", Search)}
+            {nav("recommended", Target)}
             {nav("saved", Bookmark, savedIds.length)}
+            {nav("applications", ClipboardList)}
             {nav("compare", Scale, compareIds.length)}
           </nav>
           <div className="header-controls">
@@ -240,10 +461,28 @@ export default function Home() {
             >
               {theme === "dark" ? <Sun size={20} /> : <Moon size={20} />}
             </button>
+            <button
+              className="account-button"
+              aria-label={user ? c.profile : c.signIn}
+              onClick={() =>
+                user ? navigate("profile") : setAuthMode("login")
+              }
+            >
+              <UserRound size={19} />
+              <span>{user ? c.profile : c.signIn}</span>
+            </button>
           </div>
         </div>
       </header>
       <main className="main-container">
+        {accountError && (
+          <p className="form-error account-error" role="alert">
+            {accountError}
+            <button className="text-button" onClick={() => setAccountError("")}>
+              {t.close}
+            </button>
+          </p>
+        )}
         {view === "explore" && (
           <>
             <section className="hero">
@@ -334,214 +573,306 @@ export default function Home() {
             )}
           </>
         )}
-        <div className={`workspace ${view !== "explore" ? "no-sidebar" : ""}`}>
-          {view === "explore" && (
-            <>
-              <FilterPanel
-                language={language}
-                filters={filters}
-                facets={facets}
-                onChange={changeFilter}
-                onClear={reset}
-                open={filterOpen}
-                onClose={() => setFilterOpen(false)}
-              />
-              {filterOpen && (
-                <button
-                  className="filter-overlay"
-                  onClick={() => setFilterOpen(false)}
-                  aria-label={t.close}
-                />
-              )}
-            </>
-          )}
-          <section className="results" aria-busy={loading}>
+        {view === "profile" && user ? (
+          <section className="career-workspace">
             <div className="results-heading">
               <div>
-                <h1>{view === "explore" ? t.resultTitle : t[view]}</h1>
-                <p>
-                  {view === "explore"
-                    ? t.resultDesc
-                    : view === "saved"
-                      ? t.savedDesc
-                      : t.compareDesc}
-                </p>
+                <h1>{c.profile}</h1>
+                <p>{c.profileDesc}</p>
               </div>
-              {view === "compare" && compareIds.length > 0 && (
-                <button
-                  className="text-button"
-                  onClick={() => setCompareIds([])}
-                >
-                  {t.clearCompare}
-                </button>
-              )}
             </div>
+            <ProfilePanel
+              key={user.id}
+              user={user}
+              language={language}
+              facets={facets}
+              onNameChange={(name) =>
+                setSession((current) =>
+                  current?.user
+                    ? { ...current, user: { ...current.user, full_name: name } }
+                    : current,
+                )
+              }
+              onSession={acceptSession}
+              onSignOut={signOut}
+              onRecommendations={() => navigate("recommended")}
+            />
+          </section>
+        ) : view === "applications" && user ? (
+          <section className="career-workspace">
+            <div className="results-heading">
+              <div>
+                <h1>{c.applications}</h1>
+                <p>{c.applicationsDesc}</p>
+              </div>
+            </div>
+            <ApplicationTracker key={user.id} language={language} />
+          </section>
+        ) : (view === "recommended" ||
+            view === "applications" ||
+            view === "profile") &&
+          !user ? (
+          <section className="career-workspace empty-state">
+            <UserRound size={44} />
+            <h2>{c.loginPrompt}</h2>
+            <p>{c.loginPromptDesc}</p>
+            <button
+              className="primary-button"
+              onClick={() => setAuthMode("login")}
+            >
+              {c.signIn}
+            </button>
+            <button
+              className="secondary-button"
+              onClick={() => setAuthMode("register")}
+            >
+              {c.signUp}
+            </button>
+          </section>
+        ) : (
+          <div
+            className={`workspace ${view !== "explore" ? "no-sidebar" : ""}`}
+          >
             {view === "explore" && (
-              <div className="results-toolbar">
-                <div className="result-count">
-                  <strong>{loading ? "—" : number(count, language)}</strong>{" "}
-                  {t.results}
+              <>
+                <FilterPanel
+                  language={language}
+                  filters={filters}
+                  facets={facets}
+                  onChange={changeFilter}
+                  onClear={reset}
+                  open={filterOpen}
+                  onClose={() => setFilterOpen(false)}
+                />
+                {filterOpen && (
+                  <button
+                    className="filter-overlay"
+                    onClick={() => setFilterOpen(false)}
+                    aria-label={t.close}
+                  />
+                )}
+              </>
+            )}
+            <section className="results" aria-busy={loading}>
+              <div className="results-heading">
+                <div>
+                  <h1>{view === "explore" ? t.resultTitle : labels[view]}</h1>
+                  <p>
+                    {view === "explore"
+                      ? t.resultDesc
+                      : view === "saved"
+                        ? t.savedDesc
+                        : view === "recommended"
+                          ? c.recommendedDesc
+                          : t.compareDesc}
+                  </p>
                 </div>
-                <button
-                  className="secondary-button mobile-filter"
-                  onClick={() => setFilterOpen(true)}
+                {view === "compare" && compareIds.length > 0 && (
+                  <button
+                    className="text-button"
+                    onClick={() => setCompareIds([])}
+                  >
+                    {t.clearCompare}
+                  </button>
+                )}
+                {view === "recommended" && (
+                  <button
+                    className="secondary-button"
+                    onClick={() => navigate("profile")}
+                  >
+                    {c.editProfile}
+                  </button>
+                )}
+              </div>
+              {view === "explore" && (
+                <div className="results-toolbar">
+                  <div className="result-count">
+                    <strong>{loading ? "—" : number(count, language)}</strong>{" "}
+                    {t.results}
+                  </div>
+                  <button
+                    className="secondary-button mobile-filter"
+                    onClick={() => setFilterOpen(true)}
+                  >
+                    <SlidersHorizontal size={17} />
+                    {t.filters}
+                  </button>
+                  <label className="sort-select">
+                    <span>{t.sort}</span>
+                    <select
+                      value={filters.ordering}
+                      onChange={(event) =>
+                        changeFilter("ordering", event.target.value)
+                      }
+                    >
+                      <option value="newest">{t.newest}</option>
+                      <option value="relevance">{t.relevance}</option>
+                      <option value="salary">{t.salarySort}</option>
+                    </select>
+                    <ChevronDown size={15} />
+                  </label>
+                </div>
+              )}
+              {view === "explore" && activeFilters.length > 0 && (
+                <div className="active-filters">
+                  {activeFilters.map(([key, value]) => (
+                    <button
+                      key={key}
+                      onClick={() => {
+                        changeFilter(key as keyof Filters, "");
+                        if (key === "q") setDraft("");
+                      }}
+                    >
+                      <span>
+                        {choice(key, t)}:{" "}
+                        {key === "company"
+                          ? facets?.companies.find(
+                              (c) => String(c.value) === value,
+                            )?.label
+                          : key === "salary_min" || key === "salary_max"
+                            ? `${number(Number(value) / 1e6, language)} ${t.million}`
+                            : key === "days"
+                              ? choice(`day${value}`, t)
+                              : key === "source"
+                                ? facets?.sources.find(
+                                    (source) => source.value === value,
+                                  )?.label || value
+                                : choice(value, t)}
+                      </span>
+                      <X size={14} />
+                    </button>
+                  ))}
+                </div>
+              )}
+              {loading ? (
+                <div
+                  className="loading-grid"
+                  role="status"
+                  aria-label={t.loading}
                 >
-                  <SlidersHorizontal size={17} />
-                  {t.filters}
-                </button>
-                <label className="sort-select">
-                  <span>{t.sort}</span>
-                  <select
-                    value={filters.ordering}
-                    onChange={(event) =>
-                      changeFilter("ordering", event.target.value)
+                  {[0, 1, 2].map((n) => (
+                    <div key={n} className="skeleton">
+                      <div />
+                      <div />
+                      <div />
+                    </div>
+                  ))}
+                </div>
+              ) : failed ? (
+                <div className="empty-state">
+                  <Search size={40} />
+                  <h2>{t.error}</h2>
+                  <button
+                    className="primary-button"
+                    onClick={() => setRefresh((n) => n + 1)}
+                  >
+                    {t.retry}
+                  </button>
+                </div>
+              ) : view === "compare" ? (
+                <Comparison
+                  jobs={jobs}
+                  language={language}
+                  onRemove={toggleCompare}
+                  onOpen={showJob}
+                  onExplore={() => navigate("explore")}
+                />
+              ) : jobs.length === 0 ? (
+                <div className="empty-state">
+                  <BriefcaseBusiness size={42} />
+                  <h2>
+                    {view === "saved"
+                      ? t.savedEmpty
+                      : view === "recommended"
+                        ? c.noMatches
+                        : t.empty}
+                  </h2>
+                  <p>
+                    {view === "saved"
+                      ? t.savedEmptyDesc
+                      : view === "recommended"
+                        ? c.profileRequiredDesc
+                        : t.emptyDesc}
+                  </p>
+                  <button
+                    className="primary-button"
+                    onClick={
+                      view === "saved"
+                        ? () => navigate("explore")
+                        : view === "recommended"
+                          ? () => navigate("profile")
+                          : reset
                     }
                   >
-                    <option value="newest">{t.newest}</option>
-                    <option value="relevance">{t.relevance}</option>
-                    <option value="salary">{t.salarySort}</option>
-                  </select>
-                  <ChevronDown size={15} />
-                </label>
-              </div>
-            )}
-            {view === "explore" && activeFilters.length > 0 && (
-              <div className="active-filters">
-                {activeFilters.map(([key, value]) => (
-                  <button
-                    key={key}
-                    onClick={() => {
-                      changeFilter(key as keyof Filters, "");
-                      if (key === "q") setDraft("");
-                    }}
-                  >
-                    <span>
-                      {choice(key, t)}:{" "}
-                      {key === "company"
-                        ? facets?.companies.find(
-                            (c) => String(c.value) === value,
-                          )?.label
-                        : key === "salary_min" || key === "salary_max"
-                          ? `${number(Number(value) / 1e6, language)} ${t.million}`
-                          : key === "days"
-                            ? choice(`day${value}`, t)
-                            : key === "source"
-                              ? facets?.sources.find(
-                                  (source) => source.value === value,
-                                )?.label || value
-                              : choice(value, t)}
-                    </span>
-                    <X size={14} />
-                  </button>
-                ))}
-              </div>
-            )}
-            {loading ? (
-              <div
-                className="loading-grid"
-                role="status"
-                aria-label={t.loading}
-              >
-                {[0, 1, 2].map((n) => (
-                  <div key={n} className="skeleton">
-                    <div />
-                    <div />
-                    <div />
-                  </div>
-                ))}
-              </div>
-            ) : failed ? (
-              <div className="empty-state">
-                <Search size={40} />
-                <h2>{t.error}</h2>
-                <button
-                  className="primary-button"
-                  onClick={() => setRefresh((n) => n + 1)}
-                >
-                  {t.retry}
-                </button>
-              </div>
-            ) : view === "compare" ? (
-              <Comparison
-                jobs={jobs}
-                language={language}
-                onRemove={toggleCompare}
-                onOpen={showJob}
-                onExplore={() => setView("explore")}
-              />
-            ) : jobs.length === 0 ? (
-              <div className="empty-state">
-                <BriefcaseBusiness size={42} />
-                <h2>{view === "saved" ? t.savedEmpty : t.empty}</h2>
-                <p>{view === "saved" ? t.savedEmptyDesc : t.emptyDesc}</p>
-                <button
-                  className="primary-button"
-                  onClick={view === "saved" ? () => setView("explore") : reset}
-                >
-                  {view === "saved" ? t.explore : t.clear}
-                </button>
-              </div>
-            ) : (
-              <div className="jobs-grid">
-                {jobs.map((job) => (
-                  <JobCard
-                    key={job.id}
-                    job={job}
-                    language={language}
-                    saved={savedIds.includes(job.id)}
-                    compared={compareIds.includes(job.id)}
-                    compareFull={compareIds.length >= 3}
-                    onSave={() => toggleSave(job.id)}
-                    onCompare={() => toggleCompare(job.id)}
-                    onOpen={() => showJob(job)}
-                  />
-                ))}
-              </div>
-            )}
-            {view === "explore" &&
-              !loading &&
-              !failed &&
-              !!data &&
-              data.count > 10 && (
-                <div className="pagination">
-                  <button
-                    className="secondary-button"
-                    disabled={!data.previous}
-                    onClick={() => {
-                      setPage((p) => p - 1);
-                      window.scrollTo({ top: 0, behavior: "smooth" });
-                    }}
-                  >
-                    {language === "fa" ? (
-                      <ArrowRight size={17} />
-                    ) : (
-                      <ArrowLeft size={17} />
-                    )}{" "}
-                    {t.previous}
-                  </button>
-                  <span>
-                    {t.page} {number(page, language)} /{" "}
-                    {number(Math.ceil(data.count / 10), language)}
-                  </span>
-                  <button
-                    className="secondary-button"
-                    disabled={!data.next}
-                    onClick={() => {
-                      setPage((p) => p + 1);
-                      window.scrollTo({ top: 0, behavior: "smooth" });
-                    }}
-                  >
-                    {t.next}{" "}
-                    {language === "fa" ? (
-                      <ArrowLeft size={17} />
-                    ) : (
-                      <ArrowRight size={17} />
-                    )}
+                    {view === "saved"
+                      ? t.explore
+                      : view === "recommended"
+                        ? c.editProfile
+                        : t.clear}
                   </button>
                 </div>
+              ) : (
+                <div className="jobs-grid">
+                  {jobs.map((job) => (
+                    <JobCard
+                      key={job.id}
+                      job={job}
+                      language={language}
+                      saved={savedIds.includes(job.id)}
+                      compared={compareIds.includes(job.id)}
+                      compareFull={compareIds.length >= 3}
+                      onSave={() => toggleSave(job.id)}
+                      onCompare={() => toggleCompare(job.id)}
+                      onOpen={() => showJob(job)}
+                    />
+                  ))}
+                </div>
               )}
-          </section>
-        </div>
+              {pagedView &&
+                !loading &&
+                !failed &&
+                !!data &&
+                data.count > 10 && (
+                  <div className="pagination">
+                    <button
+                      className="secondary-button"
+                      disabled={!data.previous}
+                      onClick={() => {
+                        setPage((p) => p - 1);
+                        window.scrollTo({ top: 0, behavior: "smooth" });
+                      }}
+                    >
+                      {language === "fa" ? (
+                        <ArrowRight size={17} />
+                      ) : (
+                        <ArrowLeft size={17} />
+                      )}{" "}
+                      {t.previous}
+                    </button>
+                    <span>
+                      {t.page} {number(page, language)} /{" "}
+                      {number(Math.ceil(data.count / 10), language)}
+                    </span>
+                    <button
+                      className="secondary-button"
+                      disabled={!data.next}
+                      onClick={() => {
+                        setPage((p) => p + 1);
+                        window.scrollTo({ top: 0, behavior: "smooth" });
+                      }}
+                    >
+                      {t.next}{" "}
+                      {language === "fa" ? (
+                        <ArrowLeft size={17} />
+                      ) : (
+                        <ArrowRight size={17} />
+                      )}
+                    </button>
+                  </div>
+                )}
+            </section>
+          </div>
+        )}
       </main>
       <footer>
         <span className="footer-brand">
@@ -549,6 +880,16 @@ export default function Home() {
         </span>
         <span>{t.unofficial}</span>
       </footer>
+      <nav
+        className="mobile-nav"
+        aria-label={language === "fa" ? "ناوبری موبایل" : "Mobile navigation"}
+      >
+        {nav("explore", Search)}
+        {nav("recommended", Target)}
+        {nav("saved", Bookmark, savedIds.length)}
+        {nav("applications", ClipboardList)}
+        {nav("profile", UserRound)}
+      </nav>
       {compareIds.length > 0 && view !== "compare" && (
         <div className="compare-dock">
           <Scale size={22} />
@@ -556,7 +897,10 @@ export default function Home() {
             {number(compareIds.length, language)} / {number(3, language)}{" "}
             {t.compare}
           </span>
-          <button className="primary-button" onClick={() => setView("compare")}>
+          <button
+            className="primary-button"
+            onClick={() => navigate("compare")}
+          >
             {t.compare}
           </button>
           <button
@@ -578,11 +922,25 @@ export default function Home() {
           onClose={() => setOpenJob(null)}
           onSave={() => toggleSave(openJob.id)}
           onCompany={showCompany}
+          onTrack={() => trackJob(openJob)}
           onCompanyJobs={() => {
             reset();
             changeFilter("company", String(openJob.company.id));
-            setView("explore");
+            navigate("explore");
             setOpenJob(null);
+          }}
+        />
+      )}
+      {authMode && (
+        <AuthDialog
+          initialMode={authMode}
+          language={language}
+          resetEnabled={session?.password_reset_enabled ?? false}
+          resetCredentials={resetCredentials}
+          onComplete={authenticateUser}
+          onClose={() => {
+            setAuthMode(null);
+            setPendingJob(null);
           }}
         />
       )}

@@ -8,10 +8,22 @@ x-backend: &backend
     POSTGRES_USER: ${POSTGRES_USER:-torobjob}
     POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-torobjob}
     REDIS_URL: redis://redis:6379/0
+    CACHE_URL: redis://redis:6379/1
     DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-dev-only-change-this-before-deployment}
     DJANGO_DEBUG: ${DJANGO_DEBUG:-false}
     DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1,backend}
     DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS:-http://localhost:3000,http://localhost:8000}
+    DJANGO_SECURE_COOKIES: ${DJANGO_SECURE_COOKIES:-false}
+    DJANGO_SECURE_SSL_REDIRECT: ${DJANGO_SECURE_SSL_REDIRECT:-false}
+    DJANGO_TRUST_PROXY: ${DJANGO_TRUST_PROXY:-false}
+    DJANGO_HSTS_SECONDS: ${DJANGO_HSTS_SECONDS:-0}
+    PUBLIC_APP_URL: ${PUBLIC_APP_URL:-}
+    EMAIL_HOST: ${EMAIL_HOST:-}
+    EMAIL_PORT: ${EMAIL_PORT:-587}
+    EMAIL_HOST_USER: ${EMAIL_HOST_USER:-}
+    EMAIL_HOST_PASSWORD: ${EMAIL_HOST_PASSWORD:-}
+    EMAIL_USE_TLS: ${EMAIL_USE_TLS:-true}
+    DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-noreply@localhost}
     CRAWLER_USER_AGENT: ${CRAWLER_USER_AGENT:-TorobJobBot/0.1 (unofficial recruitment challenge)}
     SEED_DEMO: ${SEED_DEMO:-false}
 services:
@@ -43,6 +55,8 @@ services:
         condition: service_healthy
   backend:
     <<: *backend
+    volumes:
+      - private_media:/app/private_media
     ports:
       - "${BACKEND_PORT:-8000}:8000"
     depends_on:
@@ -86,3 +100,4 @@ services:
       retries: 5
 volumes:
   postgres_data:
+  private_media:

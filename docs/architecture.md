@@ -1,12 +1,14 @@
 # Architecture
 
-TorobJob uses a four-model catalog and an independent crawl history. Django handles the catalog, validation, ingestion and REST interface. Next.js handles presentation and guest preferences. Adapters translate source formats into normalized postings, keeping the search and storage layers independent of individual job boards.
+TorobJob uses a shared job catalog, an independent crawl history and a private career workspace for each account. Django handles the catalog, validation, authentication, ingestion and REST interface. Next.js handles presentation and guest preferences. Adapters translate source formats into normalized postings, keeping the search and storage layers independent of individual job boards.
 
 ```mermaid
 flowchart LR
     Browser --> Next[Next.js]
     Next -->|REST| API[Django REST API]
     API --> DB[(PostgreSQL)]
+    API --> Files[(Private résumé volume)]
+    API --> Redis
     Beat[Celery beat] --> Redis[(Redis broker)]
     Redis --> Worker[Celery worker]
     Worker --> Scrapy[Scrapy subprocess]
@@ -91,4 +93,23 @@ erDiagram
 6. The catalog query includes jobs with at least one active, unexpired listing. The PostgreSQL search vector uses the `simple` dictionary and a GIN expression index. The API selects related company data and prefetches active listings to avoid per-row queries.
 7. The worker updates collection status and counts. Valid-through dates and confirmed HTTP 404/410 responses deactivate listings individually.
 
-Salaries are stored as monthly Iranian tomans. Unknown fields use explicit unknown values or null. Company profiles derive from listing metadata and optional admin enrichment. Source configuration and crawl runs are managed through Django admin. Guest saved jobs, theme, and locale are browser-local MVP preferences. Account-scoped preferences and source-specific metadata can be added in later migrations.
+Salaries are stored as monthly Iranian tomans. Unknown fields use explicit unknown values or null. Company profiles derive from listing metadata and optional admin enrichment. Source configuration and crawl runs are managed through Django admin.
+
+## Career workspace schema
+
+```mermaid
+erDiagram
+    USER ||--|| PROFILE : owns
+    USER ||--o{ RESUME : uploads
+    USER ||--o{ SAVED_JOB : bookmarks
+    USER ||--o{ APPLICATION : tracks
+    JOB ||--o{ SAVED_JOB : references
+    JOB o|--o{ APPLICATION : catalog_reference
+    RESUME o|--o{ APPLICATION : used_resume
+```
+
+Django's built-in user and database-backed session models handle authentication. The `career` app owns profile preferences, résumé metadata, bookmarks and application records. Every personal queryset is scoped to the current user. The unique user/job bookmark and application constraints make tracking and saving idempotent. Applications store title/company snapshots and an optional catalog reference, preserving their history after catalog deletion.
+
+Private résumé files are stored under generated UUID paths outside static assets. Attachment downloads require a matching authenticated owner. Uploads are limited to PDF/DOCX signatures and size bounds, with an account quota. Deleting a résumé or account removes its file after the database transaction commits.
+
+The recommendation service reuses the active catalog queryset and PostgreSQL full-text search. It scores explicit target-role, skill and preference matches in SQL, normalizes the score against configured weights and returns the matching reasons. The request uses same-origin Django sessions with CSRF protection, private cache headers and Redis-backed request throttles. Guest bookmarks can be imported into a user's account; locale and theme remain browser preferences.

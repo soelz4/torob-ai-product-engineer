@@ -27,6 +27,8 @@ export type Job = {
   salary_max: number | null;
   published_at: string | null;
   listings: Listing[];
+  match_score?: number;
+  match_reasons?: string[];
 };
 export type Option = { value: string | number; label: string };
 export type SourceOption = Option & { enabled: boolean; active_jobs: number };

@@ -4,3 +4,4 @@ __pycache__
 .git
 staticfiles
 .ruff_cache
+private_media

@@ -1,6 +1,14 @@
 "use client";
 import { useEffect, useRef } from "react";
-import { ArrowUpRight, Bookmark, Building2, MapPin, X } from "lucide-react";
+import {
+  ArrowUpRight,
+  Bookmark,
+  BriefcaseBusiness,
+  Building2,
+  MapPin,
+  X,
+} from "lucide-react";
+import { careerDictionary } from "@/lib/career-i18n";
 import { choice, dictionary, salary } from "@/lib/i18n";
 import type { Company, Job, Language } from "@/lib/types";
 import { CompanyMark } from "./job-card";
@@ -14,6 +22,7 @@ export default function JobDetails({
   onSave,
   onCompany,
   onCompanyJobs,
+  onTrack,
 }: {
   job: Job;
   company: Company | null;
@@ -23,8 +32,10 @@ export default function JobDetails({
   onSave: () => void;
   onCompany: () => void;
   onCompanyJobs: () => void;
+  onTrack: () => void;
 }) {
   const t = dictionary[language];
+  const c = careerDictionary[language];
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     dialog.current?.showModal();
@@ -34,6 +45,7 @@ export default function JobDetails({
     <dialog
       ref={dialog}
       className="job-dialog"
+      aria-labelledby="job-details-title"
       onCancel={onClose}
       onClick={(event) => {
         if (event.target === dialog.current) onClose();
@@ -50,7 +62,9 @@ export default function JobDetails({
         <div className="job-top">
           <CompanyMark name={job.company.name} />
           <div>
-            <h2 dir="auto">{job.title}</h2>
+            <h2 dir="auto" id="job-details-title">
+              {job.title}
+            </h2>
             <button className="text-button" onClick={onCompany}>
               {job.company.name}
             </button>
@@ -117,11 +131,17 @@ export default function JobDetails({
               </a>
             ))
           ) : (
-            <span className="muted">{t.demoListing}</span>
+            <span className="muted">
+              {job.listings.length === 0 ? c.expiredListing : t.demoListing}
+            </span>
           )}
           <button className="secondary-button" onClick={onSave}>
             <Bookmark size={18} fill={saved ? "currentColor" : "none"} />
             {saved ? t.unsave : t.save}
+          </button>
+          <button className="secondary-button" onClick={onTrack}>
+            <BriefcaseBusiness size={18} />
+            {c.trackApplication}
           </button>
         </div>
       </div>

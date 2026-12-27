@@ -3,7 +3,7 @@ from datetime import timedelta
 import django_filters
 from django.contrib.postgres.search import SearchQuery, SearchRank, SearchVector
 from django.db import DatabaseError, connection
-from django.db.models import Count, Exists, F, OuterRef, Prefetch, Q
+from django.db.models import Count, Exists, F, OuterRef, Q
 from django.http import JsonResponse
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema
@@ -11,19 +11,10 @@ from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
-from .models import Company, Job, Listing, Source
+from .models import Company, Job, Source
 from .normalization import normalize
+from .querysets import active_jobs, active_listing_queryset, with_job_details
 from .serializers import CompanySerializer, JobSerializer
-
-
-def active_listing_queryset():
-    return Listing.objects.filter(is_active=True).filter(
-        Q(valid_through__isnull=True) | Q(valid_through__gt=timezone.now())
-    )
-
-
-def active_jobs():
-    return Job.objects.filter(Exists(active_listing_queryset().filter(job_id=OuterRef("pk"))))
 
 
 class JobFilter(django_filters.FilterSet):
@@ -108,19 +99,7 @@ class JobViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = Job.objects.none()
 
     def get_queryset(self):
-        return (
-            active_jobs()
-            .select_related("company")
-            .prefetch_related(
-                Prefetch(
-                    "listings",
-                    queryset=active_listing_queryset()
-                    .select_related("source")
-                    .order_by("source__name"),
-                    to_attr="active_listings",
-                )
-            )
-        )
+        return with_job_details(active_jobs())
 
     @extend_schema(responses={200: {"type": "object", "additionalProperties": True}})
     @action(detail=False, methods=["get"], filter_backends=[], pagination_class=None)

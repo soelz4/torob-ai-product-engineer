@@ -1,6 +1,6 @@
 # TorobJob (ترب‌جاب)
 
-An unofficial Torob AI Product Engineer recruitment challenge project. TorobJob brings job opportunities from Iranian job boards into a unified, searchable catalog. The MVP uses Django and PostgreSQL, a separate Next.js frontend, and a scheduled Scrapy collection pipeline.
+An unofficial Torob AI Product Engineer recruitment challenge project. TorobJob brings job opportunities from Iranian job boards into a unified, searchable catalog and provides a private career workspace for each user. It uses Django and PostgreSQL, a separate Next.js frontend, and a scheduled Scrapy collection pipeline.
 
 ## Quick start
 
@@ -29,14 +29,18 @@ Create an administrator for source management.
 docker compose exec backend python manage.py createsuperuser
 ```
 
-Stop services with `docker compose down`. PostgreSQL data persists in the named volume. `docker compose logs -f backend worker beat` shows service logs.
+Stop services with `docker compose down`. PostgreSQL data and private résumé files persist in their respective named volumes. `docker compose logs -f backend worker beat` shows service logs.
 
 ## MVP capabilities
 
 - Persian RTL and English interface, responsive layouts, and light/dark themes.
 - Full-text search across titles, companies, descriptions, categories and locations, with Persian/Arabic character normalization and PostgreSQL GIN indexing.
 - Filter by city/location, category, company, employment type, experience, workplace, salary range, publication age and source. Sort by date, relevance or salary.
-- Job details, company profiles, original listing URLs, comparison of up to three jobs and browser-local saved jobs.
+- Job details, company profiles, original listing URLs and comparison of up to three jobs.
+- Email/password accounts, private professional profiles, career preferences, saved jobs synced across devices, and profile-based job recommendations with match reasons.
+- Private PDF/DOCX résumé uploads, downloads and deletion. Users can maintain up to five versions of up to 5 MB each.
+- Application and offer tracker with stages, application and follow-up dates, offer salary and deadline, résumé association, and private notes. Track a catalog job or add an external opportunity manually.
+- Session authentication, CSRF protection, per-account authorization, password change, optional email recovery, account deletion, and Redis-backed throttling.
 - Configurable Karboom, JobVision, Jobinja and Quera adapters, structured-data extraction, canonical job deduplication, source provenance and collection history.
 - Scheduled collection every six hours and expiration checks hourly. Listings with expired deadlines are excluded from search immediately.
 - Django admin, REST OpenAPI documentation, structured application logs, health checks and automated backend tests.
@@ -49,11 +53,21 @@ Stop services with `docker compose down`. PostgreSQL data persists in the named 
 | 2 — Search MVP | Normalized data, full-text search, filters, details, company profiles, comparison and saved jobs | Implemented |
 | 3 — Source collection | Scrapy adapter interface, source configuration, robots checks, Celery worker/beat, collection history and expiry | Implemented and verified for Karboom and Quera |
 | 4 — Source onboarding | Validate public listing formats across Karboom, Quera, JobVision and Jobinja, and expand permitted coverage | In progress |
-| 5 — Accounts | User-specific saved jobs across devices, saved searches, alerts, authentication and authorization | Planned |
-| 6 — Operations | Metrics, monitoring, backups, ingestion throughput and quality review, production HTTPS and rate limiting | Planned |
+| 5 — Career workspace | Accounts, private profiles and résumés, saved jobs, explainable recommendations and application/offer tracking | Implemented |
+| 6 — Alerts and operations | Saved searches, email alerts and verification, monitoring, backups, ingestion quality and production deployment | Planned |
 | 7 — AI | Future optional enhancements to search and job matching after the core platform matures | Deferred |
 
 No AI features are included in this release.
+
+## Personal career workspace
+
+Browse and compare jobs as a guest. Create an account with an email address and password to use the personal workspace. Existing guest bookmarks are imported into your account when you sign in. Browser-local theme and language preferences continue to work.
+
+Complete your profile with your professional background, skills, target role, preferred location, category, experience, employment type, workplace and salary expectation. The **For you** view ranks active jobs in PostgreSQL using explicit matches against these preferences. The percentage is the proportion of your configured preference weights that match a listing, and each card displays the matching factors. This is a deterministic ranking, and unknown job attributes do not receive matching credit.
+
+Upload résumé versions in **My profile**. Files live in a private Docker volume and can be retrieved through owner-authorized attachment downloads. Applying for a job takes place on its original board. Use **Track application** to create a private record, or add an external opportunity manually in **Applications**. Move through the interested, applied, interview, offer, accepted, declined, rejected and withdrawn stages. Record offer compensation, decision deadlines, follow-ups, the résumé used, and notes. Tracked records retain their job and company names if the original listing disappears.
+
+The account page supports password changes and password-confirmed account deletion, which removes the user's profile, résumé files, bookmarks and tracking records. Email recovery becomes available when `PUBLIC_APP_URL`, `EMAIL_HOST` and the SMTP settings are configured.
 
 ## Source collection
 
@@ -93,6 +107,8 @@ To remove any fictional sample data from an older installation, set `SEED_DEMO=f
 
 See [architecture and database schema](docs/architecture.md) for responsibilities, relationships and ingestion flow.
 
+Frontend design decisions are documented in the [TorobJob design system](frontend/design-system/torobjob/MASTER.md), including the bilingual typography, responsive navigation and accessible account workflows.
+
 ```text
 .
 ├── backend/
@@ -101,6 +117,7 @@ See [architecture and database schema](docs/architecture.md) for responsibilitie
 │   ├── jobs/                    Models, API, filters, normalization and tasks
 │   │   ├── management/commands/  Source setup and manual collection
 │   │   └── migrations/          Versioned schema
+│   ├── career/                  Accounts, profiles, résumés, bookmarks, recommendations and applications
 │   ├── pyproject.toml
 │   ├── uv.lock
 │   └── Dockerfile
@@ -115,7 +132,7 @@ See [architecture and database schema](docs/architecture.md) for responsibilitie
 └── .env.example
 ```
 
-The browser communicates with the Next.js origin under `/api/`. A Next.js rewrite proxies requests to Django inside the Compose network. Django remains the source of truth for jobs. PostgreSQL stores the catalog, Redis brokers background tasks, Celery worker performs scheduled collection, and Celery beat publishes scheduled tasks. Saved jobs and preferences are stored locally in the browser in this version. No account is necessary.
+The browser communicates with the Next.js origin under `/api/`. A Next.js rewrite proxies requests to Django inside the Compose network. Django remains the source of truth for jobs and authenticated user data. PostgreSQL stores the catalog, sessions, profiles, bookmarks and application records. The private media volume stores résumé file contents. Redis brokers background tasks and backs authentication/upload throttles. Celery worker performs scheduled collection, and Celery beat publishes scheduled tasks. Guest bookmarks, theme and language are browser-local.
 
 ## API examples
 
@@ -127,6 +144,8 @@ curl 'http://localhost:8000/api/companies/'
 ```
 
 `GET /api/jobs/{id}/` returns an active job and its active source links. `GET /api/companies/{id}/` returns a company profile and active job count. The list endpoints use page-number pagination (`page`, `page_size`, maximum 50), with relative pagination links usable through either API origin. Salary values use monthly Iranian tomans. The salary filter finds ranges that overlap the requested bounds, with unknown salaries excluded when a salary filter is applied. `ids` accepts up to 50 comma-separated job IDs for shortlists and comparison.
+
+The account and career endpoints are documented in OpenAPI. Start with `GET /api/account/session/` to obtain the CSRF token and session state. Register/login with `POST /api/account/register/` or `POST /api/account/login/`, preserving the session cookie and using the latest `X-CSRFToken` header for writes. Authenticated endpoints under `/api/career/` provide profile GET/PATCH, résumé list/upload/download/delete, saved jobs, recommendations, and application CRUD/stats. Personal responses are marked private and non-cacheable.
 
 ## Local development
 
@@ -169,11 +188,11 @@ npm run typecheck
 npm run build
 ```
 
-The backend tests use PostgreSQL to verify search, canonical deduplication, idempotent imports, source filtering, salary filtering, company counts, expiration behavior, structured-data parsing and failed-crawl handling. Tests do not make real source requests.
+The backend tests use PostgreSQL to verify the catalog, deduplication, source collection and expiry, authentication and CSRF, password recovery, account isolation, private uploads/deletion, bookmarks, recommendations and application tracking. Tests do not make real source requests or send real email.
 
 ## Deployment configuration
 
-The Compose configuration is suitable for local development and a controlled demo. Before public deployment, provide unique strong secrets, set allowed hosts and trusted origins, enable HTTPS and configure backups, monitoring and public API rate limiting. Database and Redis ports are internal to Docker by default. Application processes run as non-root users. The backend uses Gunicorn and WhiteNoise; the frontend serves a standalone production build. Use `FRONTEND_PORT` and `BACKEND_PORT` to change published local ports.
+The Compose configuration supports local development over HTTP and a public deployment behind an HTTPS reverse proxy. Before opening registration to the internet, set unique strong secrets, configure allowed hosts and trusted origins, set `DJANGO_SECURE_COOKIES=true`, and enable `DJANGO_SECURE_SSL_REDIRECT` and HSTS as appropriate. Set `DJANGO_TRUST_PROXY=true` only behind a trusted reverse proxy that sets the HTTPS forwarding header. Limit public request size and authentication traffic at the proxy, configure SMTP for recovery, scan uploads in an isolated environment, and back up both PostgreSQL and the private media volume. Review source redistribution permissions for public catalog access. Database and Redis ports are internal to Docker by default. Application processes run as non-root users. The backend uses Gunicorn and WhiteNoise; the frontend serves a standalone production build. Use `FRONTEND_PORT` and `BACKEND_PORT` to change published local ports.
 
 ## License and affiliation
 

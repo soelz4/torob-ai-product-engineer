@@ -7,6 +7,7 @@ RUN uv sync --locked --no-dev
 RUN useradd --create-home app
 COPY --chown=app:app . .
 RUN /app/.venv/bin/python manage.py collectstatic --noinput
+RUN mkdir -p /app/private_media && chown app:app /app/private_media && chmod 700 /app/private_media
 USER app
 ENV PATH="/app/.venv/bin:$PATH"
 EXPOSE 8000
