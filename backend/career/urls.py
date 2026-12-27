@@ -1,10 +1,12 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
-from . import auth_views, views
+from . import alert_views, auth_views, views
 
 router = DefaultRouter()
 router.register("applications", views.ApplicationViewSet, basename="application")
+router.register("searches", alert_views.SavedSearchViewSet, basename="saved-search")
+router.register("alerts", alert_views.CareerAlertViewSet, basename="career-alert")
 
 urlpatterns = [
     path("account/session/", auth_views.SessionView.as_view()),

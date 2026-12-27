@@ -150,6 +150,10 @@ CELERY_BEAT_SCHEDULE = {
         "task": "jobs.tasks.schedule_collection",
         "schedule": crontab(minute=0, hour="*/6"),
     },
+    "career-alerts-every-fifteen-minutes": {
+        "task": "career.tasks.schedule_alerts",
+        "schedule": crontab(minute="*/15"),
+    },
     "expire-jobs-hourly": {"task": "jobs.tasks.expire_jobs", "schedule": crontab(minute=15)},
 }
 CRAWLER_USER_AGENT = os.getenv(

@@ -103,6 +103,11 @@ erDiagram
     USER ||--o{ RESUME : uploads
     USER ||--o{ SAVED_JOB : bookmarks
     USER ||--o{ APPLICATION : tracks
+    USER ||--o{ SAVED_SEARCH : owns
+    USER ||--o{ CAREER_ALERT : receives
+    SAVED_SEARCH o|--o{ CAREER_ALERT : matches
+    JOB o|--o{ CAREER_ALERT : references
+    APPLICATION o|--o{ CAREER_ALERT : reminds
     JOB ||--o{ SAVED_JOB : references
     JOB o|--o{ APPLICATION : catalog_reference
     RESUME o|--o{ APPLICATION : used_resume
@@ -113,3 +118,5 @@ Django's built-in user and database-backed session models handle authentication.
 Private résumé files are stored under generated UUID paths outside static assets. Attachment downloads require a matching authenticated owner. Uploads are limited to PDF/DOCX signatures and size bounds, with an account quota. Deleting a résumé or account removes its file after the database transaction commits.
 
 The recommendation service reuses the active catalog queryset and PostgreSQL full-text search. It scores explicit target-role, skill and preference matches in SQL, normalizes the score against configured weights and returns the matching reasons. The request uses same-origin Django sessions with CSRF protection, private cache headers and Redis-backed request throttles. Guest bookmarks can be imported into a user's account; locale and theme remain browser preferences.
+
+Saved searches store validated catalog filters, an alert-enablement timestamp and a successful scan checkpoint. The periodic worker reuses the public JobFilter and active catalog queryset, scanning indexed creation timestamps in bounded batches. A short overlapping time window accounts for concurrent imports. A unique per-user notification key prevents duplicate delivery across repeated scans. Application reminders are generated once per kind, application and due date for relevant active stages. Alert snapshots preserve readable history if a job, search or application is deleted. Account deletion cascades through saved searches and notifications.

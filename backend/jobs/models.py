@@ -104,7 +104,7 @@ class Job(models.Model):
     )
     published_at = models.DateTimeField(null=True, blank=True, db_index=True)
     search_text = models.TextField(blank=True, editable=False)
-    created_at = models.DateTimeField(auto_now_add=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:

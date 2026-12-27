@@ -6,6 +6,8 @@ import {
   ArrowLeft,
   ArrowRight,
   Bookmark,
+  Bell,
+  BookmarkPlus,
   BriefcaseBusiness,
   ChevronDown,
   CircleDot,
@@ -28,8 +30,9 @@ import JobDetails from "@/components/job-details";
 import Comparison from "@/components/comparison";
 import AuthDialog, { type AuthMode } from "@/components/auth-dialog";
 import { api, getSession } from "@/lib/api";
+import { alertDictionary } from "@/lib/alert-i18n";
 import { careerDictionary } from "@/lib/career-i18n";
-import type { AccountSession } from "@/lib/career-types";
+import type { AccountSession, Application } from "@/lib/career-types";
 import { choice, dictionary, number } from "@/lib/i18n";
 import { useStoredValue } from "@/lib/storage";
 import {
@@ -79,9 +82,18 @@ const ApplicationTracker = dynamic(
     ),
   },
 );
+const SavedSearches = dynamic(() => import("@/components/saved-searches"));
+const SaveSearchDialog = dynamic(() =>
+  import("@/components/saved-searches").then(
+    (module) => module.SaveSearchDialog,
+  ),
+);
+const AlertInbox = dynamic(() => import("@/components/alert-inbox"));
 type View =
   | "explore"
   | "saved"
+  | "searches"
+  | "alerts"
   | "compare"
   | "recommended"
   | "applications"
@@ -89,6 +101,8 @@ type View =
 const views: View[] = [
   "explore",
   "saved",
+  "searches",
+  "alerts",
   "compare",
   "recommended",
   "applications",
@@ -114,6 +128,13 @@ export default function Home() {
     uid: string;
     token: string;
   }>();
+  const [pendingSearch, setPendingSearch] = useState(false);
+  const [saveSearchOpen, setSaveSearchOpen] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [alertRefresh, setAlertRefresh] = useState(0);
+  const [alertApplication, setAlertApplication] = useState<Application | null>(
+    null,
+  );
   const [pendingJob, setPendingJob] = useState<number | null>(null);
   const [accountError, setAccountError] = useState("");
   const pendingSaves = useRef(new Set<number>());
@@ -136,9 +157,12 @@ export default function Home() {
   const [company, setCompany] = useState<Company | null>(null);
   const t = dictionary[language];
   const c = careerDictionary[language];
+  const a = alertDictionary[language];
   const labels = {
     explore: t.explore,
     saved: t.saved,
+    searches: a.searches,
+    alerts: a.alerts,
     compare: t.compare,
     recommended: c.recommended,
     applications: c.applications,
@@ -178,6 +202,7 @@ export default function Home() {
       setView(viewFromURL());
       setPage(1);
       setOpenJob(null);
+      setAlertApplication(null);
       setFilterOpen(false);
       setLoading(true);
       setFailed(false);
@@ -196,6 +221,8 @@ export default function Home() {
     if (
       view === "profile" ||
       view === "applications" ||
+      view === "searches" ||
+      view === "alerts" ||
       (view === "recommended" && accountId === null)
     )
       return;
@@ -263,7 +290,33 @@ export default function Home() {
       controller.abort();
     };
   }, [filters, page, refresh, view, selectedIds, accountId]);
+  useEffect(() => {
+    if (accountId === null) return;
+    const controller = new AbortController();
+    const update = () => {
+      if (document.visibilityState !== "visible") return;
+      api<{ count: number }>(
+        "/api/career/alerts/unread-count/",
+        "GET",
+        undefined,
+        controller.signal,
+      )
+        .then((result) => {
+          if (!controller.signal.aborted) setUnreadCount(result.count);
+        })
+        .catch(() => undefined);
+    };
+    update();
+    const timer = setInterval(update, 60_000);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, [accountId, alertRefresh, view]);
   const navigate = (next: View) => {
+    setAlertApplication(null);
     if (next === view && page === 1) setRefresh((n) => n + 1);
     if (next !== view) {
       const url = new URL(window.location.href);
@@ -322,6 +375,8 @@ export default function Home() {
   const acceptSession = (next: AccountSession) => {
     setSession(next);
     if (!next.user) {
+      setUnreadCount(0);
+      setSaveSearchOpen(false);
       setCompareIds([]);
       navigate("explore");
     }
@@ -350,6 +405,8 @@ export default function Home() {
         setAccountError(error instanceof Error ? error.message : c.error);
       }
       setPendingJob(null);
+    } else if (pendingSearch) {
+      setSaveSearchOpen(true);
     } else if (view === "explore") navigate("profile");
   };
   const signOut = async () => {
@@ -403,11 +460,31 @@ export default function Home() {
   );
   const jobs = pagedView ? data?.results || [] : selectedData;
   const count = pagedView ? data?.count || 0 : selectedData.length;
+  const selectedNav = (key: View) =>
+    view === key || (key === "saved" && view === "searches");
+  const savedTabs = (
+    <div className="section-tabs" role="group" aria-label={t.saved}>
+      <button
+        className={view === "saved" ? "active" : ""}
+        aria-pressed={view === "saved"}
+        onClick={() => navigate("saved")}
+      >
+        {t.saved}
+      </button>
+      <button
+        className={view === "searches" ? "active" : ""}
+        aria-pressed={view === "searches"}
+        onClick={() => navigate("searches")}
+      >
+        {a.searches}
+      </button>
+    </div>
+  );
   const nav = (key: typeof view, Icon: typeof Search, badge?: number) => (
     <button
-      className={`nav-link ${view === key ? "active" : ""}`}
+      className={`nav-link ${selectedNav(key) ? "active" : ""}`}
       onClick={() => navigate(key)}
-      aria-current={view === key ? "page" : undefined}
+      aria-current={selectedNav(key) ? "page" : undefined}
       aria-label={labels[key]}
     >
       <Icon size={18} />
@@ -448,10 +525,15 @@ export default function Home() {
           <div className="header-controls">
             <button
               className="language-button"
+              aria-label={t.language}
+              title={t.language}
               onClick={() => setLanguage(language === "fa" ? "en" : "fa")}
             >
               <Globe size={18} />
-              {t.language}
+              <span className="language-label">{t.language}</span>
+              <span className="language-short" aria-hidden="true">
+                {language === "fa" ? "EN" : "فا"}
+              </span>
             </button>
             <button
               className="icon-button theme-button"
@@ -461,6 +543,22 @@ export default function Home() {
             >
               {theme === "dark" ? <Sun size={20} /> : <Moon size={20} />}
             </button>
+            {user && (
+              <button
+                className={`icon-button notification-button ${view === "alerts" ? "active" : ""}`}
+                aria-label={`${a.alerts}${unreadCount ? ` (${number(unreadCount, language)})` : ""}`}
+                title={a.alerts}
+                aria-current={view === "alerts" ? "page" : undefined}
+                onClick={() => navigate("alerts")}
+              >
+                <Bell size={20} />
+                {unreadCount > 0 && (
+                  <span className="notification-count" aria-hidden="true">
+                    {unreadCount > 99 ? "99+" : number(unreadCount, language)}
+                  </span>
+                )}
+              </button>
+            )}
             <button
               className="account-button"
               aria-label={user ? c.profile : c.signIn}
@@ -606,28 +704,84 @@ export default function Home() {
                 <p>{c.applicationsDesc}</p>
               </div>
             </div>
-            <ApplicationTracker key={user.id} language={language} />
+            <ApplicationTracker
+              key={`${user.id}-${alertApplication?.id ?? "list"}`}
+              language={language}
+              initialApplication={alertApplication}
+            />
+          </section>
+        ) : view === "searches" && user ? (
+          <section className="career-workspace">
+            {savedTabs}
+            <div className="results-heading">
+              <div>
+                <h1>{a.searches}</h1>
+                <p>{a.searchesDesc}</p>
+              </div>
+              <button
+                className="secondary-button"
+                onClick={() => navigate("explore")}
+              >
+                <Search size={17} />
+                {t.explore}
+              </button>
+            </div>
+            <SavedSearches
+              key={user.id}
+              language={language}
+              facets={facets}
+              onExplore={() => navigate("explore")}
+              onOpen={(criteria) => {
+                setFilters({ ...emptyFilters, ...criteria });
+                setDraft(criteria.q || "");
+                navigate("explore");
+              }}
+            />
+          </section>
+        ) : view === "alerts" && user ? (
+          <section className="career-workspace">
+            <div className="results-heading">
+              <div>
+                <h1>{a.alerts}</h1>
+                <p>{a.alertsDesc}</p>
+              </div>
+            </div>
+            <AlertInbox
+              key={user.id}
+              language={language}
+              onJob={showJob}
+              onApplication={(application) => {
+                navigate("applications");
+                setAlertApplication(application);
+              }}
+              onRead={() => setAlertRefresh((n) => n + 1)}
+            />
           </section>
         ) : (view === "recommended" ||
             view === "applications" ||
+            view === "searches" ||
+            view === "alerts" ||
             view === "profile") &&
           !user ? (
-          <section className="career-workspace empty-state">
-            <UserRound size={44} />
-            <h2>{c.loginPrompt}</h2>
-            <p>{c.loginPromptDesc}</p>
-            <button
-              className="primary-button"
-              onClick={() => setAuthMode("login")}
-            >
-              {c.signIn}
-            </button>
-            <button
-              className="secondary-button"
-              onClick={() => setAuthMode("register")}
-            >
-              {c.signUp}
-            </button>
+          <section className="career-workspace">
+            {view === "searches" && savedTabs}
+            <div className="empty-state">
+              <UserRound size={44} />
+              <h2>{c.loginPrompt}</h2>
+              <p>{c.loginPromptDesc}</p>
+              <button
+                className="primary-button"
+                onClick={() => setAuthMode("login")}
+              >
+                {c.signIn}
+              </button>
+              <button
+                className="secondary-button"
+                onClick={() => setAuthMode("register")}
+              >
+                {c.signUp}
+              </button>
+            </div>
           </section>
         ) : (
           <div
@@ -654,6 +808,7 @@ export default function Home() {
               </>
             )}
             <section className="results" aria-busy={loading}>
+              {view === "saved" && savedTabs}
               <div className="results-heading">
                 <div>
                   <h1>{view === "explore" ? t.resultTitle : labels[view]}</h1>
@@ -667,6 +822,21 @@ export default function Home() {
                           : t.compareDesc}
                   </p>
                 </div>
+                {view === "explore" && (
+                  <button
+                    className="secondary-button save-search-button"
+                    onClick={() => {
+                      if (user) setSaveSearchOpen(true);
+                      else {
+                        setPendingSearch(true);
+                        setAuthMode("login");
+                      }
+                    }}
+                  >
+                    <BookmarkPlus size={18} />
+                    {a.saveSearch}
+                  </button>
+                )}
                 {view === "compare" && compareIds.length > 0 && (
                   <button
                     className="text-button"
@@ -931,6 +1101,15 @@ export default function Home() {
           }}
         />
       )}
+      {saveSearchOpen && user && (
+        <SaveSearchDialog
+          filters={filters}
+          language={language}
+          facets={facets}
+          onClose={() => setSaveSearchOpen(false)}
+          onSaved={() => navigate("searches")}
+        />
+      )}
       {authMode && (
         <AuthDialog
           initialMode={authMode}
@@ -941,6 +1120,7 @@ export default function Home() {
           onClose={() => {
             setAuthMode(null);
             setPendingJob(null);
+            setPendingSearch(false);
           }}
         />
       )}

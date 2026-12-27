@@ -222,8 +222,10 @@ function ApplicationEditor({
 
 export default function ApplicationTracker({
   language,
+  initialApplication,
 }: {
   language: Language;
+  initialApplication?: Application | null;
 }) {
   const t = careerDictionary[language];
   const common = dictionary[language];
@@ -238,7 +240,7 @@ export default function ApplicationTracker({
   const [error, setError] = useState("");
   const [editor, setEditor] = useState<{
     application: Application | null;
-  } | null>(null);
+  } | null>(initialApplication ? { application: initialApplication } : null);
   useEffect(() => {
     const controller = new AbortController();
     const query = new URLSearchParams({ page: String(page), page_size: "12" });
@@ -500,7 +502,7 @@ export default function ApplicationTracker({
           </button>
         </div>
       )}
-      {editor && (
+      {editor && data && (
         <ApplicationEditor
           application={editor.application}
           resumes={resumes}

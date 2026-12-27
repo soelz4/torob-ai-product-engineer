@@ -40,6 +40,7 @@ Stop services with `docker compose down`. PostgreSQL data and private résumé f
 - Email/password accounts, private professional profiles, career preferences, saved jobs synced across devices, and profile-based job recommendations with match reasons.
 - Private PDF/DOCX résumé uploads, downloads and deletion. Users can maintain up to five versions of up to 5 MB each.
 - Application and offer tracker with stages, application and follow-up dates, offer salary and deadline, résumé association, and private notes. Track a catalog job or add an external opportunity manually.
+- Saved search filters, optional in-app alerts for newly imported matches, and due-date reminders for applications and offers.
 - Session authentication, CSRF protection, per-account authorization, password change, optional email recovery, account deletion, and Redis-backed throttling.
 - Configurable Karboom, JobVision, Jobinja and Quera adapters, structured-data extraction, canonical job deduplication, source provenance and collection history.
 - Scheduled collection every six hours and expiration checks hourly. Listings with expired deadlines are excluded from search immediately.
@@ -54,8 +55,9 @@ Stop services with `docker compose down`. PostgreSQL data and private résumé f
 | 3 — Source collection | Scrapy adapter interface, source configuration, robots checks, Celery worker/beat, collection history and expiry | Implemented and verified for Karboom and Quera |
 | 4 — Source onboarding | Validate public listing formats across Karboom, Quera, JobVision and Jobinja, and expand permitted coverage | In progress |
 | 5 — Career workspace | Accounts, private profiles and résumés, saved jobs, explainable recommendations and application/offer tracking | Implemented |
-| 6 — Alerts and operations | Saved searches, email alerts and verification, monitoring, backups, ingestion quality and production deployment | Planned |
-| 7 — AI | Future optional enhancements to search and job matching after the core platform matures | Deferred |
+| 6 — Alerts | Saved searches, in-app notifications, application and offer reminders | Implemented |
+| 7 — Operations | Email alerts and verification, monitoring, backups, ingestion quality and production deployment | Planned |
+| 8 — AI | Future optional enhancements to search and job matching after the core platform matures | Deferred |
 
 No AI features are included in this release.
 
@@ -146,6 +148,10 @@ curl 'http://localhost:8000/api/companies/'
 `GET /api/jobs/{id}/` returns an active job and its active source links. `GET /api/companies/{id}/` returns a company profile and active job count. The list endpoints use page-number pagination (`page`, `page_size`, maximum 50), with relative pagination links usable through either API origin. Salary values use monthly Iranian tomans. The salary filter finds ranges that overlap the requested bounds, with unknown salaries excluded when a salary filter is applied. `ids` accepts up to 50 comma-separated job IDs for shortlists and comparison.
 
 The account and career endpoints are documented in OpenAPI. Start with `GET /api/account/session/` to obtain the CSRF token and session state. Register/login with `POST /api/account/register/` or `POST /api/account/login/`, preserving the session cookie and using the latest `X-CSRFToken` header for writes. Authenticated endpoints under `/api/career/` provide profile GET/PATCH, résumé list/upload/download/delete, saved jobs, recommendations, and application CRUD/stats. Personal responses are marked private and non-cacheable.
+
+Save the current search from Explore. Each account can store up to 20 named searches, replay their filters and enable or mute matching-job alerts. The notification bell shows unread alerts. Celery checks new canonical jobs and due application/offer dates every 15 minutes. A newly enabled search starts from the time it is enabled. Previously imported jobs remain available through the saved search itself. Reminders use Tehran dates and arrive once per application and due date. Notifications are stored in the account inbox.
+
+The saved-search API is available at `/api/career/searches/` (CRUD). `/api/career/alerts/` lists account notifications, `?read_at__isnull=true` filters unread items, and `GET /api/career/alerts/unread-count/` returns their count. `POST /api/career/alerts/{id}/read/` and `POST /api/career/alerts/read-all/` mark notifications as read.
 
 ## Local development
 

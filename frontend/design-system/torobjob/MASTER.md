@@ -20,7 +20,7 @@ Use a clean, content-first interface with flat surfaces, restrained borders and 
 
 ## Navigation and layout
 
-Desktop uses the existing top navigation, search hero, filter sidebar and paginated job grid. The mobile navigation contains five destinations (explore, recommendations, saved, applications, profile), with comparison available when jobs are selected. Reserve bottom safe-area space and keep the comparison action above navigation. Deep-link major views using the `view` query parameter and honor browser back/forward. Use logical CSS properties, `dir=auto` for mixed-language text, and numeric formatting appropriate to the selected locale.
+Desktop uses the existing top navigation, search hero, filter sidebar and paginated job grid. The mobile navigation contains five destinations (explore, recommendations, saved, applications, profile), with comparison available when jobs are selected. Group saved jobs and saved searches under the Saved destination. The header notification bell displays an unread count and opens a dedicated inbox. Reserve bottom safe-area space and keep the comparison action above navigation. Deep-link major views using the `view` query parameter and honor browser back/forward. Use logical CSS properties, `dir=auto` for mixed-language text, and numeric formatting appropriate to the selected locale.
 
 ## Forms and privacy
 

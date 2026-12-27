@@ -5,6 +5,7 @@ from django.conf import settings
 from django.db import models, transaction
 from django.db.models.signals import post_delete
 from django.dispatch import receiver
+from django.utils import timezone
 
 from jobs.models import Job
 
@@ -124,3 +125,54 @@ class Application(models.Model):
             )
         ]
         indexes = [models.Index(fields=["user", "status", "-updated_at"])]
+
+
+class SavedSearch(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="saved_searches"
+    )
+    name = models.CharField(max_length=100)
+    filters = models.JSONField(default=dict, blank=True)
+    alerts_enabled = models.BooleanField(default=True)
+    alerts_since = models.DateTimeField(default=timezone.now)
+    last_checked_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        constraints = [
+            models.UniqueConstraint(fields=["user", "name"], name="unique_user_search_name")
+        ]
+
+
+class CareerAlert(models.Model):
+    class Kind(models.TextChoices):
+        JOB_MATCH = "job_match", "New matching job"
+        FOLLOW_UP = "follow_up", "Application follow-up"
+        OFFER_DEADLINE = "offer_deadline", "Offer deadline"
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="career_alerts"
+    )
+    kind = models.CharField(max_length=20, choices=Kind.choices)
+    saved_search = models.ForeignKey(SavedSearch, on_delete=models.SET_NULL, null=True, blank=True)
+    job = models.ForeignKey(Job, on_delete=models.SET_NULL, null=True, blank=True)
+    application = models.ForeignKey(Application, on_delete=models.SET_NULL, null=True, blank=True)
+    title = models.CharField(max_length=255)
+    company_name = models.CharField(max_length=255)
+    search_name = models.CharField(max_length=100, blank=True)
+    due_on = models.DateField(null=True, blank=True)
+    dedupe_key = models.CharField(max_length=100)
+    created_at = models.DateTimeField(auto_now_add=True)
+    read_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        constraints = [
+            models.UniqueConstraint(fields=["user", "dedupe_key"], name="unique_user_career_alert")
+        ]
+        indexes = [
+            models.Index(fields=["user", "-created_at"]),
+            models.Index(fields=["user", "read_at"]),
+        ]

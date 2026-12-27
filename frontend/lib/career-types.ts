@@ -64,3 +64,26 @@ export type Page<T> = {
   previous: string | null;
   results: T[];
 };
+
+export type SavedSearch = {
+  id: number;
+  name: string;
+  filters: Partial<import("./types").Filters>;
+  alerts_enabled: boolean;
+  created_at: string;
+  updated_at: string;
+  last_checked_at: string | null;
+};
+export type CareerAlert = {
+  id: number;
+  kind: "job_match" | "follow_up" | "offer_deadline";
+  saved_search_id: number | null;
+  job_id: number | null;
+  application_id: number | null;
+  title: string;
+  company_name: string;
+  search_name: string;
+  due_on: string | null;
+  created_at: string;
+  read_at: string | null;
+};
