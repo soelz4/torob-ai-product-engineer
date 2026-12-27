@@ -17,7 +17,7 @@ from .adapters import ADAPTERS
 
 
 class BoardSpider(scrapy.Spider):
-    name = "torobkar"
+    name = "torobjob"
     handle_httpstatus_list = [403, 404, 410, 429, 500, 502, 503, 504]
 
     def __init__(self, adapter, urls, robots, limit, result, known_urls, *args, **kwargs):

@@ -53,12 +53,12 @@ const NO_IDS: number[] = [];
 
 export default function Home() {
   const [storedLanguage, setLanguage] = useStoredValue(
-    "torobkar-language",
+    "torobjob-language",
     "fa",
   );
   const language: Language = storedLanguage === "en" ? "en" : "fa";
-  const [theme, setTheme] = useStoredValue("torobkar-theme", "light");
-  const [savedRaw, setSavedRaw] = useStoredValue("torobkar-saved", "[]");
+  const [theme, setTheme] = useStoredValue("torobjob-theme", "light");
+  const [savedRaw, setSavedRaw] = useStoredValue("torobjob-saved", "[]");
   const savedIds = useMemo(() => parseIds(savedRaw), [savedRaw]);
   const [compareIds, setCompareIds] = useState<number[]>([]);
   const [view, setView] = useState<"explore" | "saved" | "compare">("explore");
@@ -209,14 +209,14 @@ export default function Home() {
               setView("explore");
               reset();
             }}
-            aria-label="TorobKar"
+            aria-label="TorobJob"
           >
             <span className="brand-mark">
               <Radar size={27} strokeWidth={2.2} />
             </span>
             <span className="brand-word">
-              {language === "fa" ? "ترب‌کار" : "TorobKar"}
-              <small>{language === "fa" ? "TorobKar" : "ترب‌کار"}</small>
+              {language === "fa" ? "ترب‌جاب" : "TorobJob"}
+              <small>{language === "fa" ? "TorobJob" : "ترب‌جاب"}</small>
             </span>
           </button>
           <nav aria-label={t.explore}>
@@ -545,7 +545,7 @@ export default function Home() {
       </main>
       <footer>
         <span className="footer-brand">
-          <Radar size={18} /> TorobKar
+          <Radar size={18} /> TorobJob
         </span>
         <span>{t.unofficial}</span>
       </footer>

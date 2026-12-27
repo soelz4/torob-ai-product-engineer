@@ -205,7 +205,7 @@ class Command(BaseCommand):
                     "salary_min": low * 1_000_000 if low else None,
                     "salary_max": high * 1_000_000 if high else None,
                     "description": description,
-                    "company_description": "Fictional company profile for the TorobKar demo.",
+                    "company_description": "Fictional company profile for the TorobJob demo.",
                     "published_at": now - timedelta(hours=2 + 8 * index),
                     "valid_through": None,
                     "url": "",

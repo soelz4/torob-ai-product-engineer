@@ -4,7 +4,7 @@ from pathlib import Path
 from celery.schedules import crontab
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "dev-only-torobkar-key-change-in-production")
+SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "dev-only-torobjob-key-change-in-production")
 DEBUG = os.getenv("DJANGO_DEBUG", "false").lower() == "true"
 ALLOWED_HOSTS = os.getenv("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1,backend").split(",")
 CSRF_TRUSTED_ORIGINS = [
@@ -53,9 +53,9 @@ WSGI_APPLICATION = "config.wsgi.application"
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.postgresql",
-        "NAME": os.getenv("POSTGRES_DB", "torobkar"),
-        "USER": os.getenv("POSTGRES_USER", "torobkar"),
-        "PASSWORD": os.getenv("POSTGRES_PASSWORD", "torobkar"),
+        "NAME": os.getenv("POSTGRES_DB", "torobjob"),
+        "USER": os.getenv("POSTGRES_USER", "torobjob"),
+        "PASSWORD": os.getenv("POSTGRES_PASSWORD", "torobjob"),
         "HOST": os.getenv("POSTGRES_HOST", "localhost"),
         "PORT": os.getenv("POSTGRES_PORT", "5432"),
         "CONN_MAX_AGE": 60,
@@ -86,7 +86,7 @@ REST_FRAMEWORK = {
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
 }
 SPECTACULAR_SETTINGS = {
-    "TITLE": "TorobKar API",
+    "TITLE": "TorobJob API",
     "DESCRIPTION": "Unified job search and company profiles",
     "VERSION": "0.1.0",
     "SERVE_INCLUDE_SCHEMA": False,
@@ -105,7 +105,7 @@ CELERY_BEAT_SCHEDULE = {
     "expire-jobs-hourly": {"task": "jobs.tasks.expire_jobs", "schedule": crontab(minute=15)},
 }
 CRAWLER_USER_AGENT = os.getenv(
-    "CRAWLER_USER_AGENT", "TorobKarBot/0.1 (unofficial recruitment challenge)"
+    "CRAWLER_USER_AGENT", "TorobJobBot/0.1 (unofficial recruitment challenge)"
 )
 LOGGING = {
     "version": 1,

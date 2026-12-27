@@ -1,6 +1,6 @@
-# TorobKar (ترب‌کار)
+# TorobJob (ترب‌جاب)
 
-An unofficial Torob AI Product Engineer recruitment challenge project. TorobKar brings job opportunities from Iranian job boards into a unified, searchable catalog. The MVP uses Django and PostgreSQL, a separate Next.js frontend, and a scheduled Scrapy collection pipeline.
+An unofficial Torob AI Product Engineer recruitment challenge project. TorobJob brings job opportunities from Iranian job boards into a unified, searchable catalog. The MVP uses Django and PostgreSQL, a separate Next.js frontend, and a scheduled Scrapy collection pipeline.
 
 ## Quick start
 
@@ -14,7 +14,7 @@ docker compose ps
 
 | Service | Address |
 | --- | --- |
-| TorobKar | http://localhost:3000 |
+| TorobJob | http://localhost:3000 |
 | REST API | http://localhost:8000/api/jobs/ |
 | OpenAPI UI | http://localhost:8000/api/docs/ |
 | OpenAPI schema | http://localhost:8000/api/schema/ |

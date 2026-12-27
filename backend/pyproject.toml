@@ -1,7 +1,7 @@
 [project]
-name = "torobkar-backend"
+name = "torobjob-backend"
 version = "0.1.0"
-description = "TorobKar job aggregation API"
+description = "TorobJob job aggregation API"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "django>=5.2,<5.3",

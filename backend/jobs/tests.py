@@ -288,7 +288,7 @@ class AdapterTests(TestCase):
                 {
                     "adapter": "jobinja",
                     "urls": ["https://jobinja.ir/jobs"],
-                    "user_agent": "TorobKarBot",
+                    "user_agent": "TorobJobBot",
                     "delay": 3,
                     "limit": 10,
                 }

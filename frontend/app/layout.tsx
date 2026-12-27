@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "TorobKar | Find your next move",
+  title: "TorobJob | Find your next move",
   description: "One place to explore job opportunities across Iran.",
 };
 

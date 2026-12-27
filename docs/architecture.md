@@ -1,6 +1,6 @@
 # Architecture
 
-TorobKar uses a four-model catalog and an independent crawl history. Django handles the catalog, validation, ingestion and REST interface. Next.js handles presentation and guest preferences. Adapters translate source formats into normalized postings, keeping the search and storage layers independent of individual job boards.
+TorobJob uses a four-model catalog and an independent crawl history. Django handles the catalog, validation, ingestion and REST interface. Next.js handles presentation and guest preferences. Adapters translate source formats into normalized postings, keeping the search and storage layers independent of individual job boards.
 
 ```mermaid
 flowchart LR
