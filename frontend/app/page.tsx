@@ -27,6 +27,7 @@ import {
   X,
 } from "lucide-react";
 import JobCard from "@/components/job-card";
+import HeroRadar from "@/components/hero-radar";
 import FilterPanel from "@/components/filters";
 import JobDetails from "@/components/job-details";
 import Comparison from "@/components/comparison";
@@ -677,12 +678,7 @@ export default function Home() {
         {view === "explore" && (
           <>
             <section className="hero">
-              <div className="hero-decoration">
-                <div />
-                <div />
-                <div />
-                <Radar size={230} strokeWidth={0.45} />
-              </div>
+              <HeroRadar language={language} />
               <div className="hero-content">
                 <div className="hero-label">
                   <CircleDot size={15} />

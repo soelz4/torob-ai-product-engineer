@@ -6,7 +6,7 @@ A bilingual Iranian job-search and private career-management web application. Pe
 
 ## Visual direction
 
-Use a clean, content-first interface with flat surfaces, restrained borders and subtle elevation. Preserve the existing radar identity, coral action color and deep teal search surface. Use semantic CSS variables in `app/globals.css` for light and dark modes. Use Inter for Latin text and Vazirmatn for Persian text. Maintain a consistent Lucide icon family and use text labels for consequential controls.
+Use a clean, content-first interface with flat surfaces, restrained borders and subtle elevation. Preserve the existing radar identity, coral action color and deep teal search surface. Use semantic CSS variables in `app/globals.css` for light and dark modes. Use Inter for Latin text and Vazirmatn for Persian text. Maintain a consistent Lucide icon family and use text labels for consequential controls. The search hero uses a circular decorative radar with a clockwise sweep, green detection signals and small coral radish mascots. Keep the hero text and search controls legible, provide a pause control, and respect reduced-motion preferences.
 
 | Role | Light | Dark |
 | --- | --- | --- |

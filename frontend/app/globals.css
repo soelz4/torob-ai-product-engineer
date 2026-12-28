@@ -254,44 +254,247 @@ html[lang="fa"] .hero h1 {
   font-weight: 420;
   line-height: 1.8;
 }
-.hero-decoration {
+.hero-radar {
   position: absolute;
-  inset-inline-end: -32px;
-  top: -50px;
-  width: 420px;
-  height: 420px;
-  display: grid;
-  place-items: center;
-  color: #9acbb933;
+  inset-inline-end: 32px;
+  inset-block-start: 50%;
+  width: clamp(210px, 22vw, 270px);
+  transform: translateY(-50%);
+  z-index: 2;
   pointer-events: none;
 }
-.hero-decoration > div {
-  border: 1px solid #9acbb92b;
+.radar-screen {
+  position: relative;
   width: 100%;
-  height: 100%;
+  aspect-ratio: 1;
+  border: 1px solid #8cdfb86b;
   border-radius: 50%;
-  position: absolute;
+  overflow: hidden;
+  isolation: isolate;
+  background:
+    linear-gradient(90deg, transparent 49.8%, #8cdfb82b 50%, transparent 50.2%),
+    linear-gradient(transparent 49.8%, #8cdfb82b 50%, transparent 50.2%),
+    radial-gradient(circle, #2b6555 0%, #173e3c 75%);
+  box-shadow:
+    0 0 0 7px #9acbb90b,
+    0 0 0 15px #9acbb906;
 }
-.hero-decoration > div:nth-child(2) {
-  width: 75%;
-  height: 75%;
-}
-.hero-decoration > div:nth-child(3) {
-  width: 50%;
-  height: 50%;
-}
-.hero-decoration:after {
+.radar-screen::before {
   content: "";
   position: absolute;
-  width: 12px;
-  height: 12px;
+  inset: 3%;
   border-radius: 50%;
-  background: #e89171;
+  background: repeating-conic-gradient(
+    #b1e6ce60 0deg 1deg,
+    transparent 1deg 15deg
+  );
+  mask-image: radial-gradient(
+    circle,
+    transparent 67%,
+    #000 68% 71%,
+    transparent 72%
+  );
+}
+.radar-ring {
+  position: absolute;
+  border: 1px solid #99dabb38;
+  border-radius: 50%;
+}
+.radar-ring-outer {
+  inset: 12.5%;
+}
+.radar-ring-middle {
+  inset: 25%;
+}
+.radar-ring-inner {
+  inset: 37.5%;
+}
+.radar-sweep {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg 265deg,
+    #72f8b500 265deg,
+    #72f8b516 305deg,
+    #72f8b532 345deg,
+    #72f8b56b 359deg,
+    #a4ffca9c 360deg
+  );
+  animation: radar-rotate 8s linear infinite;
+}
+.radar-sweep::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 1px;
+  height: 50%;
+  background: linear-gradient(#a8ffcb, #a8ffcb70);
+  box-shadow: 0 0 9px #8cf7b8b8;
+}
+.radar-center {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 5px;
+  height: 5px;
+  background: #d3ffe1;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 9px #8ffbb3;
+}
+.radar-signal {
+  position: absolute;
+  width: 3%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #83f8af;
   box-shadow:
-    0 0 0 7px #e8917130,
-    0 0 30px #f9926f90;
-  top: 31%;
+    0 0 0 3px #8ffbb329,
+    0 0 12px #80f5b09c;
+  transform: translate(-50%, -50%);
+  opacity: 0.48;
+  animation: radar-detect 8s ease-out infinite;
+}
+.radar-mascot {
+  position: absolute;
+  width: 12%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%) rotate(var(--mascot-tilt));
+  animation: radar-drift 5s ease-in-out infinite;
+}
+.radar-mascot-one {
   left: 28%;
+  top: 28%;
+  --mascot-tilt: -15deg;
+}
+.radar-mascot-two {
+  left: 72%;
+  top: 76%;
+  --mascot-tilt: 13deg;
+  animation-delay: -2.5s;
+}
+.radar-mascot-leaves {
+  position: absolute;
+  top: 0;
+  left: 28%;
+  width: 44%;
+  height: 32%;
+}
+.radar-mascot-leaves::before,
+.radar-mascot-leaves::after {
+  content: "";
+  position: absolute;
+  width: 57%;
+  height: 100%;
+  top: 0;
+  background: #a4efb7;
+  border-radius: 85% 20% 85% 20%;
+  transform: rotate(33deg);
+}
+.radar-mascot-leaves::after {
+  right: 0;
+  border-radius: 20% 85% 20% 85%;
+  transform: rotate(-33deg);
+  background: #70ce94;
+}
+.radar-mascot-face {
+  position: absolute;
+  inset: 23% 10% 1%;
+  border-radius: 48% 48% 50% 50% / 43% 43% 75% 75%;
+  background:
+    radial-gradient(circle at 32% 39%, #244447 0 5%, transparent 7%),
+    radial-gradient(circle at 68% 39%, #244447 0 5%, transparent 7%),
+    radial-gradient(circle at 21% 56%, #fbc0a7 0 10%, transparent 12%),
+    radial-gradient(circle at 79% 56%, #fbc0a7 0 10%, transparent 12%), #f38e76;
+  box-shadow: 0 2px 6px #0e292b77;
+}
+.radar-mascot-face::after {
+  content: "";
+  position: absolute;
+  width: 23%;
+  height: 15%;
+  top: 48%;
+  left: 38%;
+  border-bottom: 1.5px solid #244447;
+  border-radius: 50%;
+}
+.radar-motion-toggle {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-end: 0;
+  display: grid;
+  place-items: center;
+  border: 1px solid #95d5bb65;
+  background: #1d4943;
+  border-radius: 50%;
+  width: 36px;
+  height: 36px;
+  color: #cdeada;
+  pointer-events: auto;
+}
+.radar-motion-toggle:hover {
+  background: #326459;
+  color: white;
+}
+.hero-radar[data-paused="true"]
+  :is(.radar-sweep, .radar-signal, .radar-mascot) {
+  animation-play-state: paused;
+}
+@keyframes radar-rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes radar-detect {
+  0%,
+  100% {
+    opacity: 0.48;
+    transform: translate(-50%, -50%) scale(0.9);
+  }
+  4%,
+  9% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.24);
+  }
+  33% {
+    opacity: 0.48;
+    transform: translate(-50%, -50%) scale(0.9);
+  }
+}
+@keyframes radar-drift {
+  0%,
+  100% {
+    transform: translate(-50%, -50%) rotate(var(--mascot-tilt));
+  }
+  50% {
+    transform: translate(-50%, -62%) rotate(var(--mascot-tilt));
+  }
+}
+@media (min-width: 1001px) {
+  .hero-content,
+  .hero-stats {
+    max-width: min(790px, calc(100% - clamp(235px, 24vw, 295px)));
+  }
+}
+@media (min-width: 681px) and (max-width: 1000px) {
+  .hero-radar {
+    width: 140px;
+    inset-block-start: 18px;
+    inset-inline-end: 24px;
+    transform: none;
+  }
+  .hero h1,
+  .hero p {
+    max-width: calc(100% - 155px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .radar-motion-toggle {
+    display: none;
+  }
 }
 .search-form {
   display: flex;
@@ -1103,9 +1306,6 @@ footer {
   .nav-link {
     padding: 11px;
   }
-  .hero-decoration {
-    opacity: 0.6;
-  }
   .job-actions .compare-action span {
     display: inline;
   }
@@ -1162,15 +1362,20 @@ footer {
     font-size: 13px;
     margin-bottom: 17px;
   }
-  .hero-decoration {
-    width: 250px;
-    height: 250px;
-    top: -25px;
-    inset-inline-end: -80px;
-    opacity: 0.4;
+  .hero-radar {
+    width: 112px;
+    inset-block-start: 18px;
+    inset-inline-end: 15px;
+    transform: none;
   }
-  .hero-decoration svg {
-    width: 145px;
+  .hero h1 {
+    margin-inline-end: 112px;
+  }
+  .radar-motion-toggle {
+    width: 44px;
+    height: 44px;
+    inset-block-end: -8px;
+    inset-inline-end: -8px;
   }
   .search-form {
     flex-wrap: wrap;
