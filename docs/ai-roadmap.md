@@ -20,7 +20,13 @@ The local fallback uses deterministic bilingual concept matching and structured 
 
 The server reads `.env` through Docker Compose. With an empty API key, the local feature-hashed multilingual concept vectors and evidence-based career tools work immediately. The local vectors are lexical/concept representations, with a limited Persian/English synonym dictionary. A configured embedding model provides broader semantic retrieval. Existing keyword search continues to work independently.
 
-For OpenAI-compatible cloud access, set `OPENAI_API_KEY` (or `AI_API_KEY` for another provider), `AI_BASE_URL`, `AI_PROVIDER`, `AI_CHAT_MODEL` and `AI_EMBEDDING_MODEL`. Keys are server-side environment variables and must not be committed or placed in frontend configuration. Prices are optional operator-supplied USD rates per million tokens; blank prices and missing usage remain unknown. `AI_DAILY_REQUEST_LIMIT` is a shared daily request cap; it is not a dollar cap. The remote catalog worker runs in small batches, and public semantic searches have a short deadline and a one-day query-vector cache. Prioritize a paid-provider budget appropriate for the deployment.
+For OpenAI-compatible cloud access, set `AI_API_KEY` (or `OPENAI_API_KEY` for direct OpenAI), `AI_BASE_URL`, `AI_PROVIDER`, `AI_CHAT_MODEL` and `AI_EMBEDDING_MODEL`. Keys are server-side environment variables and must not be committed or placed in frontend configuration. Prices are optional operator-supplied USD rates per million tokens; blank prices and missing usage remain unknown. `AI_DAILY_REQUEST_LIMIT` is a shared daily request cap; it is not a dollar cap. The remote catalog worker runs in small batches, and public semantic searches have a short deadline and a one-day query-vector cache. Prioritize a paid-provider budget appropriate for the deployment.
+
+### AvalAI economy configuration
+
+The example configuration uses `https://api.avalai.ir/v1`, `gpt-5-nano` with `max_completion_tokens` and `AI_CHAT_REASONING_EFFORT=minimal`, and `text-embedding-3-small` with 1536 dimensions. Enter the AvalAI credential in `AI_API_KEY` in the ignored `.env` file. The model catalog reported USD 0.05 input and 0.40 output per million GPT-5 Nano tokens, and USD 0.02 per million embedding tokens on December 28, 2026. Verify current rates when changing models. [AvalAI GPT-5 Nano](https://docs.avalai.org/en/models/gpt-5-nano) and [AvalAI API reference](https://docs.avalai.org/en/api-reference/introduction).
+
+The Basic tier permits one GPT-5 Nano request and three embedding requests per minute. Shared Redis intervals of 61 and 21 seconds protect that tier across backend and Celery workers. Catalog enrichment processes one job per five-minute scan, with a 250-request daily cap and local fallback when a slot is unavailable. Adjust these settings if your account tier changes. Hybrid search continues using local concept vectors for jobs that have not yet been enriched. Private model use is opt-in per analysis or ranking session when `AI_ALLOW_PRIVATE_DATA=true`.
 
 For a local OpenAI-compatible service such as Ollama, LM Studio or vLLM, configure its `/v1` base URL reachable from `backend` and `worker`. Docker maps `host.docker.internal` to the host gateway. For example:
 
@@ -36,6 +42,10 @@ AI_EMBEDDING_MODEL=your-installed-multilingual-embedding-model
 AI_EMBEDDING_DIMENSIONS=768
 AI_SEND_EMBEDDING_DIMENSIONS=false
 AI_RESPONSE_FORMAT=json
+AI_CHAT_TOKEN_PARAMETER=max_tokens
+AI_CHAT_REASONING_EFFORT=
+AI_CHAT_MIN_INTERVAL_SECONDS=0
+AI_EMBEDDING_MIN_INTERVAL_SECONDS=0
 ```
 
 Replace model names and the embedding dimension with those of the running service. The fixed pgvector storage size is 1536; smaller model vectors are zero-padded without changing their cosine geometry. Models with more dimensions must support requesting a smaller vector. `AI_RESPONSE_FORMAT=schema` requests strict JSON Schema, `json` requests JSON object mode, and `prompt` requests JSON through the prompt for compatible servers without a response-format parameter. All responses are validated locally, including evidence references and action indices. `AI_CHAT_TOKEN_PARAMETER=max_completion_tokens` supports models that require this parameter instead of `max_tokens`. Use an HTTPS URL for a remote provider and trusted private networking for a local HTTP provider.

@@ -196,6 +196,9 @@ AI_ALLOW_KEYLESS = os.getenv("AI_ALLOW_KEYLESS", "false").lower() == "true"
 AI_ALLOW_PRIVATE_DATA = os.getenv("AI_ALLOW_PRIVATE_DATA", "false").lower() == "true"
 AI_CHAT_MODEL = os.getenv("AI_CHAT_MODEL", "gpt-4o-mini")
 AI_CHAT_TOKEN_PARAMETER = os.getenv("AI_CHAT_TOKEN_PARAMETER", "max_tokens")
+AI_CHAT_REASONING_EFFORT = os.getenv("AI_CHAT_REASONING_EFFORT", "")
+AI_CHAT_MIN_INTERVAL_SECONDS = max(0, int(os.getenv("AI_CHAT_MIN_INTERVAL_SECONDS", "0")))
+AI_EMBEDDING_MIN_INTERVAL_SECONDS = max(0, int(os.getenv("AI_EMBEDDING_MIN_INTERVAL_SECONDS", "0")))
 AI_EMBEDDING_MODEL = os.getenv("AI_EMBEDDING_MODEL", "text-embedding-3-small")
 AI_EMBEDDING_DIMENSIONS = int(os.getenv("AI_EMBEDDING_DIMENSIONS", "1536"))
 AI_SEND_EMBEDDING_DIMENSIONS = os.getenv("AI_SEND_EMBEDDING_DIMENSIONS", "true").lower() == "true"

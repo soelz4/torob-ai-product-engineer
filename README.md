@@ -159,7 +159,7 @@ The saved-search API is available at `/api/career/searches/` (CRUD). `/api/caree
 
 ## AI provider setup
 
-`OPENAI_API_KEY=` is intentionally empty in `.env.example`. The default local tools require no network model. To enable OpenAI or another compatible service, edit the ignored `.env` file and configure the provider and embedding/chat models. For local services use the reachable `/v1` endpoint. Recreate services with `docker compose up -d`; the worker will enrich the catalog incrementally. Private model sharing is disabled by default and requires server configuration and user consent.
+The default example uses AvalAI with GPT-5 Nano (minimal reasoning) and `text-embedding-3-small`. Set `AI_API_KEY` in the ignored `.env` file to your AvalAI key. Both key fields are intentionally empty in `.env.example`, so local tools work on a fresh setup. Other OpenAI-compatible providers can use the same provider/model settings. For local services use the reachable `/v1` endpoint. Recreate services with `docker compose up -d`; the worker will enrich the catalog incrementally. Private model sharing is disabled by default and requires server configuration and user consent.
 
 See [AI configuration, APIs and architecture](docs/ai-roadmap.md) for complete instructions, pgvector deployment, cost monitoring and limitations.
 

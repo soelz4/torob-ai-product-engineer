@@ -67,8 +67,8 @@ def model_extraction(job):
     # Only public job text is sent; exact returned evidence is resolved server-side.
     output = structured(
         "job_extraction",
-        "Select explicit technical or professional skills as exact words from a source line or their established canonical spelling. Select up to three summary line indices and up to five responsibility line indices. Index starts at zero. Ignore contact details. If unclear, return empty arrays.",
-        {"lines": [redact(line) for line in lines]},
+        "Select at most 30 explicit technical or professional skills as exact words from a source line or their established canonical spelling. Each skill name must be at most 60 characters; its line must be the supplied line id. Return at most three summary ids and five responsibility ids. Use only the supplied ids. Ignore contact details. If unclear, return empty arrays.",
+        {"lines": [{"id": i, "text": redact(line)} for i, line in enumerate(lines)]},
         EXTRACTION_SCHEMA,
     )
     if set(output) != {"skills", "summary", "responsibilities"}:
@@ -76,20 +76,19 @@ def model_extraction(job):
 
     def selected(field, maximum):
         values = output[field]
-        if (
-            not isinstance(values, list)
-            or len(values) > maximum
-            or any(type(i) is not int or not 0 <= i < len(lines) for i in values)
-        ):
+        if not isinstance(values, list) or any(type(i) is not int for i in values):
             raise ProviderUnavailable("invalid_output")
-        return [lines[i] for i in dict.fromkeys(values)]
+        indices = [i for i in dict.fromkeys(values) if 0 <= i < len(lines)]
+        if values and not indices:
+            raise ProviderUnavailable("invalid_output")
+        return [lines[i] for i in indices[:maximum]]
 
     result = local_extraction(job)
     skills = {normalize(item["name"]): item for item in result["skills"]}
     values = output["skills"]
-    if not isinstance(values, list) or len(values) > 30:
+    if not isinstance(values, list):
         raise ProviderUnavailable("invalid_output")
-    for value in values:
+    for value in values[:30]:
         if not isinstance(value, dict) or set(value) != {"name", "line"}:
             raise ProviderUnavailable("invalid_output")
         name, index = value["name"], value["line"]
@@ -99,7 +98,7 @@ def model_extraction(job):
             or type(index) is not int
             or not 0 <= index < len(lines)
         ):
-            raise ProviderUnavailable("invalid_output")
+            continue
         if contains(lines[index], name) or name in concepts(lines[index], skills_only=True):
             skills.setdefault(normalize(name), {"name": name, "evidence": lines[index]})
     return {

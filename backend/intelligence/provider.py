@@ -57,26 +57,33 @@ def configured(kind):
 def model_key(kind):
     if not configured(kind):
         return ""
-    return digest(
-        [
-            settings.AI_PROVIDER,
-            settings.AI_BASE_URL,
-            kind,
-            settings.AI_EMBEDDING_MODEL if kind == "embedding" else settings.AI_CHAT_MODEL,
-            settings.AI_EMBEDDING_DIMENSIONS
-            if kind == "embedding"
-            else settings.AI_RESPONSE_FORMAT,
-            settings.AI_SEND_EMBEDDING_DIMENSIONS
-            if kind == "embedding"
-            else settings.AI_CHAT_TOKEN_PARAMETER,
-            "v1",
-        ]
-    )
+    identity = [
+        settings.AI_PROVIDER,
+        settings.AI_BASE_URL,
+        kind,
+        settings.AI_EMBEDDING_MODEL if kind == "embedding" else settings.AI_CHAT_MODEL,
+        settings.AI_EMBEDDING_DIMENSIONS if kind == "embedding" else settings.AI_RESPONSE_FORMAT,
+        settings.AI_SEND_EMBEDDING_DIMENSIONS
+        if kind == "embedding"
+        else settings.AI_CHAT_TOKEN_PARAMETER,
+        "v1",
+    ]
+    if kind == "chat" and settings.AI_CHAT_REASONING_EFFORT:
+        identity.append(settings.AI_CHAT_REASONING_EFFORT)
+    return digest(identity)
 
 
-def _reserve_request():
+def _reserve_request(kind):
     key = f"ai:requests:{timezone.localdate().isoformat()}"
+    interval = (
+        settings.AI_EMBEDDING_MIN_INTERVAL_SECONDS
+        if kind == "embedding"
+        else settings.AI_CHAT_MIN_INTERVAL_SECONDS
+    )
     try:
+        # Shared Redis reservations keep independent web/worker processes within the provider tier.
+        if interval and not cache.add(f"ai:interval:{model_key(kind)}", True, timeout=interval):
+            raise ProviderUnavailable("rate_limit")
         cache.add(key, 0, timeout=172800)
         if cache.incr(key) > settings.AI_DAILY_REQUEST_LIMIT:
             raise ProviderUnavailable("daily_limit")
@@ -93,7 +100,7 @@ def _token(value):
 def _request(path, payload, kind, feature, timeout=None, parser=lambda data: data):
     if not configured(kind):
         raise ProviderUnavailable("not_configured")
-    _reserve_request()
+    _reserve_request(kind)
     start = time.monotonic()
     status = "error"
     usage = {}
@@ -110,6 +117,8 @@ def _request(path, payload, kind, feature, timeout=None, parser=lambda data: dat
             allow_redirects=False,
             stream=True,
         ) as response:
+            if response.status_code == 429:
+                raise ProviderUnavailable("rate_limit")
             if response.status_code != 200:
                 raise ProviderUnavailable("http_error")
             body = bytearray()
@@ -224,6 +233,8 @@ def structured(feature, instruction, content, schema):
         ],
         settings.AI_CHAT_TOKEN_PARAMETER: settings.AI_MAX_OUTPUT_TOKENS,
     }
+    if settings.AI_CHAT_REASONING_EFFORT:
+        payload["reasoning_effort"] = settings.AI_CHAT_REASONING_EFFORT
     if settings.AI_RESPONSE_FORMAT == "schema":
         payload["response_format"] = {
             "type": "json_schema",

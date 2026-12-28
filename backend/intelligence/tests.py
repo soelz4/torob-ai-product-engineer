@@ -20,11 +20,17 @@ from jobs.services import upsert_listing
 from .catalog import find_duplicates, index_local, model_extraction, salary_estimate
 from .models import VECTOR_SIZE, AnalysisRun, DuplicateCandidate, JobIndex, ProviderUsage
 from .provider import ProviderUnavailable, embed, model_key, structured
-from .tasks import process_analysis
+from .tasks import process_analysis, refresh_models
 
 
 @override_settings(
-    CACHES=TEST_CACHE, AI_API_KEY="", AI_ALLOW_KEYLESS=False, AI_ALLOW_PRIVATE_DATA=False
+    CACHES=TEST_CACHE,
+    AI_API_KEY="",
+    AI_ALLOW_KEYLESS=False,
+    AI_ALLOW_PRIVATE_DATA=False,
+    AI_CHAT_MIN_INTERVAL_SECONDS=0,
+    AI_EMBEDDING_MIN_INTERVAL_SECONDS=0,
+    AI_CHAT_REASONING_EFFORT="",
 )
 class IntelligenceTests(APITestCase):
     def setUp(self):
@@ -506,3 +512,106 @@ class IntelligenceTests(APITestCase):
         self.assertEqual(usage.data["usage"][0]["priced_requests"], 1)
         self.assertEqual(usage.data["usage"][0]["total_input_tokens"], 25)
         self.assertEqual(usage.data["usage"][0]["average_latency_ms"], 30)
+
+    @override_settings(
+        AI_ENABLED=True,
+        AI_ALLOW_KEYLESS=True,
+        AI_BASE_URL="http://local:11434/v1",
+        AI_EMBEDDING_DIMENSIONS=3,
+    )
+    def test_partial_model_backfill_retains_local_persian_concept_matches(self):
+        remote_job = self.job("Sales Manager", description="Sales and CRM")
+        local_job = self.job("Python Developer")
+        index = index_local(remote_job)
+        index_local(local_job)
+        vector = [1.0, 0.0, 0.0] + [0.0] * (VECTOR_SIZE - 3)
+        JobIndex.objects.filter(pk=index.pk).update(
+            model_key=model_key("embedding"), model_vector=vector
+        )
+        with patch("intelligence.search.embed", return_value=vector):
+            response = self.client.get(
+                "/api/jobs/", {"q": "پایتون", "mode": "hybrid", "ordering": "relevance"}
+            )
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(
+            {row["id"] for row in response.data["results"]}, {remote_job.pk, local_job.pk}
+        )
+
+    @override_settings(
+        AI_ENABLED=True,
+        AI_ALLOW_KEYLESS=True,
+        AI_BASE_URL="http://local:11434/v1",
+        AI_CHAT_MODEL="gpt-5-nano",
+        AI_CHAT_TOKEN_PARAMETER="max_completion_tokens",
+        AI_CHAT_REASONING_EFFORT="minimal",
+        AI_CHAT_MIN_INTERVAL_SECONDS=61,
+        AI_EMBEDDING_MIN_INTERVAL_SECONDS=21,
+        AI_EMBEDDING_DIMENSIONS=3,
+    )
+    def test_economy_reasoning_and_shared_kind_rate_limits(self):
+        schema = {
+            "type": "object",
+            "properties": {"ok": {"type": "boolean"}},
+            "required": ["ok"],
+            "additionalProperties": False,
+        }
+        with patch("intelligence.provider.requests.post") as post:
+            response = post.return_value.__enter__.return_value
+            response.status_code = 200
+            response.iter_content.return_value = [
+                json.dumps(
+                    {"choices": [{"finish_reason": "stop", "message": {"content": '{"ok":true}'}}]}
+                ).encode()
+            ]
+            self.assertEqual(structured("check", "Return JSON.", {}, schema), {"ok": True})
+            payload = post.call_args.kwargs["json"]
+            self.assertEqual(payload["reasoning_effort"], "minimal")
+            self.assertIn("max_completion_tokens", payload)
+            self.assertNotIn("max_tokens", payload)
+            with self.assertRaisesMessage(ProviderUnavailable, "rate_limit"):
+                structured("check", "Return JSON.", {}, schema)
+            response.iter_content.return_value = [b'{"data":[{"embedding":[1,0,0]}]}']
+            self.assertEqual(embed("first")[:3], [1, 0, 0])
+            with self.assertRaisesMessage(ProviderUnavailable, "rate_limit"):
+                embed("second")
+            self.assertEqual(post.call_count, 2)
+            self.assertEqual(ProviderUsage.objects.count(), 2)
+
+    @override_settings(
+        AI_ENABLED=True,
+        AI_ALLOW_KEYLESS=True,
+        AI_BASE_URL="http://local:11434/v1",
+        AI_REMOTE_BATCH_SIZE=1,
+    )
+    def test_invalid_catalog_result_does_not_block_next_job(self):
+        first = index_local(self.job("First Developer"))
+        second = index_local(self.job("Second Developer"))
+        with (
+            patch(
+                "intelligence.tasks.enrich_model",
+                side_effect=[ProviderUnavailable("invalid_output"), None],
+            ) as enrich,
+            patch("intelligence.tasks.find_duplicates"),
+        ):
+            refresh_models()
+            refresh_models()
+        self.assertEqual([call.args[0].pk for call in enrich.call_args_list], [first.pk, second.pk])
+
+    def test_model_extraction_caps_and_checks_individual_evidence_references(self):
+        job = self.job(
+            "Python Developer",
+            "Python and Django are required. Build APIs. Maintain tests. Work with the team.",
+        )
+        output = {
+            "skills": [{"name": "invented skill", "line": 999}, {"name": "Python", "line": 1}],
+            "summary": [999, 1, 2, 3, 4],
+            "responsibilities": [2],
+        }
+        with patch("intelligence.catalog.structured", return_value=output) as call:
+            result = model_extraction(job)
+        self.assertEqual(len(result["summary"]), 3)
+        self.assertTrue(
+            all(line in job.description or line == job.title for line in result["summary"])
+        )
+        self.assertNotIn("invented skill", [item["name"] for item in result["skills"]])
+        self.assertEqual(call.call_args.args[2]["lines"][0]["id"], 0)

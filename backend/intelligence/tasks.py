@@ -13,7 +13,7 @@ from jobs.querysets import active_jobs
 from .analysis import build_analysis
 from .catalog import enrich_model, find_duplicates, index_local
 from .models import AnalysisRun, JobIndex, ProviderUsage
-from .provider import ProviderUnavailable, model_key
+from .provider import ProviderUnavailable, digest, model_key
 
 logger = logging.getLogger(__name__)
 
@@ -84,9 +84,16 @@ def refresh_models():
             pending, source_updated_at=F("job__updated_at"), job__in=active_jobs()
         )
         .select_related("job__company")
-        .order_by("pk")[: settings.AI_REMOTE_BATCH_SIZE]
+        .order_by("pk")
     )
-    for index in indexes:
+    attempted = 0
+    for index in indexes.iterator(chunk_size=100):
+        retry_key = "ai:catalog-retry:" + digest(
+            [index.pk, index.content_hash, embedding_key, extraction_key]
+        )
+        if cache.get(retry_key):
+            continue
+        attempted += 1
         try:
             enrich_model(index)
             index.refresh_from_db()
@@ -96,9 +103,15 @@ def refresh_models():
                 "Catalog model enrichment postponed",
                 extra={"job_id": index.job_id, "reason": str(error)},
             )
-            if str(error) not in ("invalid_output", "invalid_embedding"):
-                cache.set("ai:catalog-provider-cooldown", True, 300)
+            if str(error) in ("invalid_output", "invalid_embedding"):
+                cache.set(retry_key, True, 3600)
+            else:
+                cache.set(
+                    "ai:catalog-provider-cooldown", True, 60 if str(error) == "rate_limit" else 300
+                )
                 break
+        if attempted >= settings.AI_REMOTE_BATCH_SIZE:
+            break
 
 
 @shared_task

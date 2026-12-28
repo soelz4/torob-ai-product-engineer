@@ -10,50 +10,67 @@ from .text import local_embedding
 
 def semantic_search(queryset, query, mode, allow_remote=True):
     local = local_embedding(query)
-    vector = local
-    field = "local_vector"
     indexes = JobIndex.objects.filter(
         source_updated_at=F("job__updated_at"), job_id__in=queryset.order_by().values("pk")
     )
     key = model_key("embedding")
-    if allow_remote and key and indexes.filter(model_key=key).exists():
+    model_vector = None
+    if allow_remote and key and indexes.filter(model_key=key, model_vector__isnull=False).exists():
         try:
-            vector = embed(query, feature="search", cache_public=True, timeout=4)
-            field = "model_vector"
-            indexes = indexes.filter(model_key=key)
+            model_vector = embed(query, feature="search", cache_public=True, timeout=4)
         except ProviderUnavailable:
             pass
-    if any(vector):
-        threshold = 0.70 if field == "model_vector" else 0.08
+
+    scores = []
+    lexical_query = SearchQuery(query, config="simple", search_type="plain")
+    matches = Q(search=lexical_query)
+    local_indexes = indexes
+    model_condition = Q(intelligence__model_key=key, intelligence__model_vector__isnull=False)
+
+    def add_candidates(candidates, field, vector, threshold, scope):
+        nonlocal matches
+        if not any(vector):
+            return
         nearest_ids = list(
-            indexes.annotate(distance=CosineDistance(field, vector))
+            candidates.annotate(distance=CosineDistance(field, vector))
             .order_by("distance")
             .values_list("job_id", flat=True)[:300]
         )
-        # The nearest-neighbor query runs once, before the lexical/vector fusion.
-        valid = Q(pk__in=nearest_ids, intelligence__source_updated_at=F("updated_at"))
-        if field == "model_vector":
-            valid &= Q(intelligence__model_key=key)
-        queryset = queryset.annotate(
-            semantic_score=Case(
-                When(
-                    valid,
-                    then=Coalesce(
-                        Value(1.0) - CosineDistance(f"intelligence__{field}", vector), Value(0.0)
-                    ),
+        valid = Q(pk__in=nearest_ids, intelligence__source_updated_at=F("updated_at")) & scope
+        scores.append(
+            When(
+                valid,
+                then=Coalesce(
+                    Value(1.0) - CosineDistance(f"intelligence__{field}", vector), Value(0.0)
                 ),
-                default=Value(0.0),
-                output_field=FloatField(),
             )
         )
-    else:
-        threshold = 0.08
-        queryset = queryset.annotate(semantic_score=Value(0.0))
-    lexical_query = SearchQuery(query, config="simple", search_type="plain")
+        matches |= valid & Q(semantic_score__gte=threshold)
+
+    if model_vector is not None:
+        add_candidates(
+            indexes.filter(model_key=key, model_vector__isnull=False),
+            "model_vector",
+            model_vector,
+            0.70,
+            model_condition,
+        )
+        local_indexes = indexes.exclude(model_key=key, model_vector__isnull=False)
+    # During incremental enrichment, retain concept retrieval for every unindexed job.
+    add_candidates(
+        local_indexes,
+        "local_vector",
+        local,
+        0.08,
+        ~model_condition if model_vector is not None else Q(),
+    )
+    queryset = queryset.annotate(
+        semantic_score=Case(*scores, default=Value(0.0), output_field=FloatField())
+    )
     search = SearchVector("search_text", config="simple")
-    queryset = queryset.annotate(search=search, lexical_rank=SearchRank(search, lexical_query))
-    # Lexical results cover unindexed documents and provider outages; hybrid combines both signals.
-    queryset = queryset.filter(Q(semantic_score__gte=threshold) | Q(search=lexical_query))
+    queryset = queryset.annotate(
+        search=search, lexical_rank=SearchRank(search, lexical_query)
+    ).filter(matches)
     rank = (
         Greatest(F("semantic_score"), F("lexical_rank"))
         if mode == "semantic"
